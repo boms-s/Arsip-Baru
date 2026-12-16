@@ -6,12 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "start:lan": "next start -H 0.0.0.0 -p 3000",
+    "lint": "eslint",
+    "sync:excel": "node scripts/sync-excel.mjs"
   },
   "dependencies": {
+    "lucide-react": "^1.92.0",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
