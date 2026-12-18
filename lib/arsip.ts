@@ -1,5 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
+import { readJsonFile, updateJsonFile } from "@/lib/local-store";
+import { compareBendelAscending } from "@/lib/bendel";
 
 export type KategoriArsip = "PNS" | "PPPK" | "LAINNYA";
 export type StatusDataArsip = "lengkap" | "tanpa_nip" | "perlu_cek";
@@ -13,6 +13,9 @@ export interface ArsipRecord {
   statusData: StatusDataArsip;
   duplikatNip: boolean;
   catatan: string;
+  rak?: string;
+  kotak?: string;
+  pppkType?: "PENUH_WAKTU" | "PARUH_WAKTU" | null;
 }
 
 export interface ArsipStats {
@@ -34,10 +37,11 @@ export interface ArsipDataset extends ArsipFileData {
   stats: ArsipStats;
 }
 
-const ARSIP_JSON_PATH = path.join(process.cwd(), "data", "arsip.json");
-
-let cachedMtimeMs: number | null = null;
-let cachedDataset: ArsipDataset | null = null;
+const EMPTY_FILE: ArsipFileData = {
+  updatedAt: new Date().toISOString(),
+  total: 0,
+  records: [],
+};
 
 function computeStats(records: ArsipRecord[]): ArsipStats {
   let pns = 0;
@@ -66,29 +70,29 @@ function computeStats(records: ArsipRecord[]): ArsipStats {
 }
 
 export function getArsipData(): ArsipDataset {
-  if (!fs.existsSync(ARSIP_JSON_PATH)) {
-    throw new Error(
-      "File data/arsip.json belum tersedia. Jalankan `npm run sync:excel` terlebih dahulu."
-    );
-  }
-
-  const stat = fs.statSync(ARSIP_JSON_PATH);
-
-  if (cachedDataset !== null && cachedMtimeMs === stat.mtimeMs) {
-    return cachedDataset;
-  }
-
-  const rawContent = fs.readFileSync(ARSIP_JSON_PATH, "utf8");
-  const parsed = JSON.parse(rawContent) as ArsipFileData;
-  const records = Array.isArray(parsed.records) ? parsed.records : [];
-
-  cachedDataset = {
-    updatedAt: parsed.updatedAt ?? new Date(stat.mtimeMs).toISOString(),
-    total: typeof parsed.total === "number" ? parsed.total : records.length,
+  const parsed = readJsonFile<ArsipFileData>("arsip.json", EMPTY_FILE);
+  const records = Array.isArray(parsed.records)
+    ? [...parsed.records].sort(compareBendelAscending)
+    : [];
+  return {
+    updatedAt: parsed.updatedAt || new Date().toISOString(),
+    total: records.length,
     records,
     stats: computeStats(records),
   };
-  cachedMtimeMs = stat.mtimeMs;
+}
 
-  return cachedDataset;
+export async function updateArsipData<T>(
+  update: (records: ArsipRecord[]) => { records: ArsipRecord[]; result: T },
+): Promise<T> {
+  return updateJsonFile<ArsipFileData, T>("arsip.json", EMPTY_FILE, (current) => {
+    const next = update(Array.isArray(current.records) ? current.records : []);
+    const records = [...next.records].sort(compareBendelAscending);
+    const value = {
+      updatedAt: new Date().toISOString(),
+      total: records.length,
+      records,
+    };
+    return { value, result: next.result };
+  });
 }

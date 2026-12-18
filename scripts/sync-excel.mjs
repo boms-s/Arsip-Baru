@@ -1,7 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ExcelJS from "exceljs";
 import XLSX from "xlsx";
+import {
+  classifyPppkFontColor,
+  getXlsCellColor,
+  parseXlsFontColors,
+} from "../lib/xlsColorParserCore.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,33 +38,80 @@ function readSheetRows(workbook, sheetName) {
   });
 }
 
-function extractBendelSet(rows, colIndex) {
-  const bendelSet = new Set();
-  for (const row of rows) {
-    const val = row[colIndex];
-    if (val === null || val === undefined || val === "") continue;
-    const num = typeof val === "number" ? val : Number(String(val).trim());
-    if (Number.isFinite(num) && num > 0) {
-      bendelSet.add(num);
-    }
+function colorForCell(styleWorkbook, xlsColors, sheetName, rowIndex, columnIndex) {
+  const legacyColor = xlsColors
+    ? getXlsCellColor(xlsColors, sheetName, rowIndex, columnIndex)
+    : undefined;
+  if (legacyColor) return legacyColor;
+  const color = styleWorkbook
+    ?.getWorksheet(sheetName)
+    ?.getCell(rowIndex + 1, columnIndex + 1).font?.color;
+  if (typeof color?.argb === "string") {
+    return { rgb: color.argb.toUpperCase().replace(/^#/, "").slice(-6) };
   }
-  return bendelSet;
+  if (typeof color?.theme === "number") {
+    const themeColors = [
+      "FFFFFF",
+      "000000",
+      "EEECE1",
+      "1F497D",
+      "4F81BD",
+      "C0504D",
+      "9BBB59",
+      "8064A2",
+      "4BACC6",
+      "F79646",
+      "0000FF",
+      "800080",
+    ];
+    return { rgb: themeColors[color.theme] ?? "" };
+  }
+  return null;
 }
 
-function main() {
+async function main() {
   if (!fs.existsSync(EXCEL_PATH)) {
     throw new Error(`File Excel tidak ditemukan di: ${EXCEL_PATH}`);
   }
 
-  const workbook = XLSX.readFile(EXCEL_PATH, { raw: true });
+  const source = fs.readFileSync(EXCEL_PATH);
+  const isLegacyXls = source.subarray(0, 8).equals(
+    Buffer.from("D0CF11E0A1B11AE1", "hex"),
+  );
+  const xlsColors = isLegacyXls ? parseXlsFontColors(source) : null;
+  const workbook = XLSX.read(source, { type: "buffer", raw: true, cellStyles: true });
+  let styleWorkbook = null;
+  if (!isLegacyXls) {
+    styleWorkbook = new ExcelJS.Workbook();
+    const arrayBuffer = new ArrayBuffer(source.byteLength);
+    new Uint8Array(arrayBuffer).set(source);
+    await styleWorkbook.xlsx.load(arrayBuffer);
+  }
 
   const masterRows = readSheetRows(workbook, "no bendel");
-  const pnsRows = readSheetRows(workbook, "label map pns");
   const pppkRows = readSheetRows(workbook, "label map pppk");
 
-  // Kolom index 7 (kolom H) berisi nomor bendel PNS / PPPK
-  const pnsSet = extractBendelSet(pnsRows, 7);
-  const pppkSet = extractBendelSet(pppkRows, 7);
+  // Kolom D berisi nama dan kolom H berisi nomor bendel pada label map PPPK.
+  const pppkTypesByBendel = new Map();
+  for (let rowIndex = 1; rowIndex < pppkRows.length; rowIndex++) {
+    const row = pppkRows[rowIndex];
+    if (!row) continue;
+    const value = row[7];
+    const noBendel =
+      typeof value === "number" ? value : Number(String(value ?? "").trim());
+    if (!Number.isFinite(noBendel) || noBendel <= 0) continue;
+    const color = colorForCell(
+      styleWorkbook,
+      xlsColors,
+      "label map pppk",
+      rowIndex,
+      3,
+    );
+    pppkTypesByBendel.set(
+      noBendel,
+      classifyPppkFontColor(color) ?? "PENUH_WAKTU",
+    );
+  }
 
   const records = [];
 
@@ -90,12 +143,18 @@ function main() {
 
     const nama = rawNama === null || rawNama === undefined ? "" : String(rawNama).trim();
 
-    let kategori = "LAINNYA";
-    if (pnsSet.has(noBendel)) {
-      kategori = "PNS";
-    } else if (pppkSet.has(noBendel)) {
-      kategori = "PPPK";
-    }
+    const masterColor = colorForCell(
+      styleWorkbook,
+      xlsColors,
+      "no bendel",
+      i,
+      1,
+    );
+    const pppkType =
+      classifyPppkFontColor(masterColor) ??
+      pppkTypesByBendel.get(noBendel) ??
+      null;
+    const kategori = pppkType ? "PPPK" : "PNS";
 
     let nip = "";
     let statusData = "lengkap";
@@ -134,6 +193,7 @@ function main() {
       nama,
       nip,
       kategori,
+      pppkType,
       statusData,
       duplikatNip: false,
       catatan,
@@ -183,6 +243,8 @@ function main() {
     total: records.length,
     pns: 0,
     pppk: 0,
+    pppk_penuh_waktu: 0,
+    pppk_paruh_waktu: 0,
     lainnya: 0,
     lengkap: 0,
     tanpa_nip: 0,
@@ -194,6 +256,8 @@ function main() {
     if (rec.kategori === "PNS") summary.pns++;
     else if (rec.kategori === "PPPK") summary.pppk++;
     else summary.lainnya++;
+    if (rec.pppkType === "PENUH_WAKTU") summary.pppk_penuh_waktu++;
+    else if (rec.pppkType === "PARUH_WAKTU") summary.pppk_paruh_waktu++;
 
     if (rec.statusData === "lengkap") summary.lengkap++;
     else if (rec.statusData === "tanpa_nip") summary.tanpa_nip++;
@@ -208,6 +272,8 @@ function main() {
   console.log(`Total Data  : ${summary.total}`);
   console.log(`- PNS       : ${summary.pns}`);
   console.log(`- PPPK      : ${summary.pppk}`);
+  console.log(`  - penuh   : ${summary.pppk_penuh_waktu}`);
+  console.log(`  - paruh   : ${summary.pppk_paruh_waktu}`);
   console.log(`- LAINNYA   : ${summary.lainnya}`);
   console.log(`Status Data :`);
   console.log(`- lengkap   : ${summary.lengkap}`);
@@ -215,4 +281,7 @@ function main() {
   console.log(`- perlu_cek : ${summary.perlu_cek} (termasuk ${summary.duplikat_nip} baris duplikat NIP)`);
 }
 
-main();
+main().catch((error) => {
+  console.error("Sinkronisasi Excel gagal:", error);
+  process.exitCode = 1;
+});

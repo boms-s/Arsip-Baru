@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestUser } from "@/lib/auth";
 
 const FOTO_DIR = path.resolve(process.cwd(), "data", "foto");
 const NIP_REGEX = /^\d{9,20}$/;
@@ -16,6 +17,9 @@ export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ nip: string }> }
 ) {
+  if (!getRequestUser(_request)) {
+    return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
+  }
   const { nip } = await context.params;
 
   if (!nip || !NIP_REGEX.test(nip)) {

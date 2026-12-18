@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+## SIAP DJPT 2027
 
-## Getting Started
+Sistem lokal untuk pengelolaan arsip kepegawaian DJPT dengan peran
+`ADMIN_UTAMA` dan `USER`.
 
-First, run the development server:
+### Menjalankan aplikasi
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka `http://localhost:3000`. Pada penggunaan pertama, halaman login meminta
+pembuatan akun admin utama. Gunakan username 3–32 karakter dan kata sandi
+minimal 8 karakter. Admin dapat membuat akun `USER` dan admin lain melalui
+menu **Kelola Akun**.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Data lokal
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Akun disimpan di `data/users.json`; kata sandi hanya disimpan sebagai hash
+  bcrypt.
+- Arsip tersimpan di `data/arsip.json`. Jika belum ada, impor Excel atau input
+  manual akan membuat penyimpanan tersebut.
+- File impor dan metadata batch disimpan di `data/backups/` dan
+  `data/import_batches.json`; log audit disimpan di `data/audit-log.json`.
+- Semua lokasi tersebut diabaikan Git melalui `.gitignore`; cadangkan folder
+  `data/` secara terpisah pada server.
+- Workbook impor mendukung worksheet `no bendel` dengan kolom NAMA, NIP, dan
+  NO BENDEL (atau kolom B/C/D format lama), serta sheet `label map pns` dan
+  `label map pppk`. Font merah pada baris PPPK menandai Paruh Waktu; font lain
+  menandai Penuh Waktu.
 
-## Learn More
+### Pemeriksaan
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+```
