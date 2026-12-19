@@ -15,7 +15,7 @@ const jetBrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SIAP DJPT 2027 - Arsip Kepegawaian",
+  title: "DJPT - Arsip Kepegawaian",
   description:
     "Sistem Informasi Arsip Pegawai Sekretariat Direktorat Jenderal Perikanan Tangkap",
   icons: {
@@ -31,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="id"
       className={`h-full antialiased ${plusJakartaSans.variable} ${jetBrainsMono.variable}`}
     >
-      <body className="min-h-full bg-[#F4F7FB] text-[#0F172A] font-sans">
+      <body className="min-h-full bg-[#F5F7FB] text-[#0B2447] font-sans">
         {children}
       </body>
     </html>

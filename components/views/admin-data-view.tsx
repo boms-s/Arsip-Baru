@@ -2,7 +2,8 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle, Pencil, Search, Trash2, Wrench } from "lucide-react";
-import { PageHeading, Panel } from "@/components/dashboard-ui";
+import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { formatBendel, type ArchiveItem } from "@/components/arsip-types";
 
 export default function AdminDataView({
@@ -80,10 +81,10 @@ export default function AdminDataView({
 
   return (
     <div className="animate-content-enter space-y-5">
-      <PageHeading
+      <PageHeader
         eyebrow="AKSES ADMIN UTAMA"
         title="Perbaikan Data Arsip"
-        description="Tinjau data bermasalah, perbaiki nomor dokumen, atau hapus arsip yang tidak sesuai."
+        subtitle="Tinjau data bermasalah, perbaiki nomor dokumen, atau hapus arsip yang tidak sesuai."
       />
       <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
@@ -92,7 +93,7 @@ export default function AdminDataView({
           belum tersedia atau perlu diverifikasi.
         </p>
       </div>
-      <Panel className="overflow-hidden">
+      <Card className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-[#E2E8F0] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <h2 className="font-bold text-[#0B2545]">
@@ -149,10 +150,10 @@ export default function AdminDataView({
             ))}
           </div>
         )}
-      </Panel>
+      </Card>
 
       {selected && (
-        <Panel className="p-5 sm:p-6">
+        <Card className="p-5 sm:p-6">
           <div className="mb-5 flex items-center gap-2 text-[#0B2545]">
             <Wrench className="h-5 w-5 text-[#C8A24A]" />
             <h2 className="font-bold">Perbaiki {selected.nama}</h2>
@@ -181,7 +182,7 @@ export default function AdminDataView({
               </button>
             </div>
           </form>
-        </Panel>
+        </Card>
       )}
     </div>
   );

@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { KeyRound, UserPlus, Users, X } from "lucide-react";
-import { PageHeading, Panel } from "@/components/dashboard-ui";
-import PasswordInput from "@/components/password-input";
+import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import PasswordInput from "@/components/auth/password-input";
 import type { UserRole } from "@/lib/users";
 
 interface Account {
@@ -131,8 +132,8 @@ export default function AccountsView({
 
   return (
     <div className="animate-content-enter space-y-5">
-      <PageHeading eyebrow="ADMINISTRASI" title="Kelola Akun" description="Atur akun lokal dan hak akses ADMIN_UTAMA atau USER." />
-      <Panel className="p-5 sm:p-6">
+      <PageHeader eyebrow="ADMINISTRASI" title="Kelola Akun" subtitle="Atur akun lokal dan hak akses ADMIN_UTAMA atau USER." />
+      <Card className="p-5 sm:p-6">
         <div className="mb-4 flex items-center gap-2 text-[#0B2545]">
           <UserPlus className="h-5 w-5 text-[#C8A24A]" />
           <h2 className="font-bold">Tambah akun</h2>
@@ -149,8 +150,8 @@ export default function AccountsView({
             <UserPlus className="h-4 w-4" /> Tambahkan
           </button>
         </form>
-      </Panel>
-      <Panel className="overflow-hidden">
+      </Card>
+      <Card className="overflow-hidden">
         <div className="flex items-center gap-2 border-b border-[#E2E8F0] px-5 py-4">
           <Users className="h-5 w-5 text-[#C8A24A]" />
           <h2 className="font-bold text-[#0B2545]">Akun terdaftar</h2>
@@ -209,7 +210,7 @@ export default function AccountsView({
             })}
           </div>
         )}
-      </Panel>
+      </Card>
     </div>
   );
 }

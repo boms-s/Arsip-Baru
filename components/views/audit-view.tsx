@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Activity, Clock3, Download, FileSpreadsheet, ShieldCheck } from "lucide-react";
-import { PageHeading, Panel } from "@/components/dashboard-ui";
+import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 
 interface AuditEntry {
   id: string;
@@ -59,10 +60,10 @@ export default function AuditView({ onNotify }: { onNotify: (message: string) =>
 
   return (
     <div className="animate-content-enter space-y-5">
-      <PageHeading
+      <PageHeader
         eyebrow="AKSES ADMIN UTAMA"
         title="Audit & Backup Excel"
-        description="Pantau aktivitas pengguna dan unduh ulang salinan file Excel yang pernah diimpor."
+        subtitle="Pantau aktivitas pengguna dan unduh ulang salinan file Excel yang pernah diimpor."
       />
       <div className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#C8A24A]" />
@@ -72,7 +73,7 @@ export default function AuditView({ onNotify }: { onNotify: (message: string) =>
         </p>
       </div>
 
-      <Panel className="overflow-hidden">
+      <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
           <div>
             <h2 className="font-bold text-[#0B2545]">Riwayat backup impor</h2>
@@ -112,9 +113,9 @@ export default function AuditView({ onNotify }: { onNotify: (message: string) =>
             ))}
           </div>
         )}
-      </Panel>
+      </Card>
 
-      <Panel className="overflow-hidden">
+      <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
           <div>
             <h2 className="font-bold text-[#0B2545]">Audit log</h2>
@@ -142,7 +143,7 @@ export default function AuditView({ onNotify }: { onNotify: (message: string) =>
             ))}
           </div>
         )}
-      </Panel>
+      </Card>
     </div>
   );
 }

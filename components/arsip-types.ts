@@ -5,7 +5,6 @@ export type CategoryFilter = "ALL" | "PNS" | "PENUH_WAKTU" | "PARUH_WAKTU";
 export type ViewId =
   | "dashboard"
   | "detail"
-  | "manage"
   | "labels"
   | "export"
   | "audit"
@@ -100,15 +99,6 @@ export function rackValue(item: ArchiveItem): string {
 
 export function boxValue(item: ArchiveItem): string {
   return item.boxLabel || "—";
-}
-
-export function matchesCategory(
-  item: ArchiveItem,
-  category: CategoryFilter,
-): boolean {
-  if (category === "ALL") return true;
-  if (category === "PNS") return item.kategori === "PNS";
-  return item.pppkType === category;
 }
 
 export function categoryLabel(item: ArchiveItem): string {

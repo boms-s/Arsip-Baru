@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import {
   formatBendel,
   type ArchiveItem,
@@ -32,7 +32,9 @@ export default function RecordCombobox({
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [suggestions, setSuggestions] = useState(records.slice(0, MAX_SUGGESTIONS));
+  const [suggestions, setSuggestions] = useState(
+    records.slice(0, MAX_SUGGESTIONS),
+  );
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const listId = `${inputId}-suggestions`;
@@ -94,7 +96,7 @@ export default function RecordCombobox({
       event.preventDefault();
       setOpen(true);
       setActiveIndex((current) =>
-        Math.min(current + 1, suggestions.length - 1),
+        Math.min(current + 1, displayedSuggestions.length - 1),
       );
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
@@ -103,16 +105,18 @@ export default function RecordCombobox({
       event.key === "Enter" &&
       open &&
       activeIndex >= 0 &&
-      suggestions[activeIndex]
+      displayedSuggestions[activeIndex]
     ) {
       event.preventDefault();
-      chooseRecord(suggestions[activeIndex]);
+      chooseRecord(displayedSuggestions[activeIndex]);
     }
   }
 
   return (
     <div className="relative mt-2">
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      {editing ? (
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7A90]" />
+      ) : null}
       <input
         id={inputId}
         type="text"
@@ -131,7 +135,7 @@ export default function RecordCombobox({
         placeholder={
           records.length === 0
             ? "Belum ada data arsip"
-            : "Cari nama, NIP, atau No. Bendel..."
+            : "Ketik nama, NIP, atau No. Bendel..."
         }
         onFocus={() => {
           setQuery("");
@@ -156,16 +160,27 @@ export default function RecordCombobox({
           setActiveIndex(-1);
         }}
         onKeyDown={handleKeyDown}
-        className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-3 text-sm font-normal outline-none transition focus:border-[#C8A24A] focus:ring-4 focus:ring-[#C8A24A]/15 disabled:bg-slate-50"
+        className={`h-12 w-full rounded-xl border border-[#E5EAF2] bg-white pr-10 text-sm font-medium text-[#0B2447] outline-none transition duration-150 placeholder:font-normal placeholder:text-[#6B7A90]/80 focus:border-[#1D5FE0] focus:ring-4 focus:ring-[#1D5FE0]/10 disabled:bg-[#F5F7FB] ${
+          editing ? "pl-10" : "pl-4"
+        }`}
       />
+      <ChevronDown
+        aria-hidden="true"
+        className={`pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7A90] transition-transform duration-150 ${
+          open ? "rotate-180" : ""
+        }`}
+      />
+
       {open && records.length > 0 && (
         <ul
           id={listId}
           role="listbox"
-          className="absolute z-30 mt-1 max-h-80 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+          className="absolute z-30 mt-1.5 max-h-80 w-full overflow-y-auto rounded-2xl border border-[#E5EAF2] bg-white p-1.5 shadow-[0_14px_34px_rgba(11,36,71,0.14)]"
         >
           {searching && displayedSuggestions.length === 0 ? (
-            <li className="px-3 py-3 text-sm text-slate-500">Mencari pegawai...</li>
+            <li className="px-3.5 py-3 text-sm text-[#6B7A90]">
+              Mencari pegawai...
+            </li>
           ) : displayedSuggestions.length > 0 ? (
             displayedSuggestions.map((record, index) => {
               const isSelected = selected?.noBendel === record.noBendel;
@@ -180,25 +195,26 @@ export default function RecordCombobox({
                     onMouseDown={(event) => event.preventDefault()}
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => chooseRecord(record)}
-                    className={`w-full rounded-lg px-3 py-2 text-left transition ${
+                    className={`w-full rounded-xl px-3.5 py-2.5 text-left transition duration-150 ${
                       isActive || isSelected
-                        ? "bg-blue-50 text-[#0B2545]"
-                        : "text-slate-700 hover:bg-slate-50"
+                        ? "bg-[#EEF4FF] text-[#0B2447]"
+                        : "text-[#0B2447] hover:bg-[#F5F7FB]"
                     }`}
                   >
                     <span className="block truncate text-sm font-semibold">
-                      {record.nama || "Nama belum tersedia"}
+                      {record.nama || "Nama belum tersedia"} &mdash;{" "}
+                      {formatBendel(record.noBendel)}
                     </span>
-                    <span className="mt-0.5 block truncate font-identity text-xs text-slate-500">
-                      NIP {record.nip || "-"} · {formatBendel(record.noBendel)}
+                    <span className="mt-0.5 block truncate font-identity text-xs text-[#6B7A90]">
+                      NIP {record.nip || "-"}
                     </span>
                   </button>
                 </li>
               );
             })
           ) : (
-            <li className="px-3 py-3 text-sm text-slate-500">
-              {searchError || "Tidak ada pegawai yang cocok."}
+            <li className="px-3.5 py-3 text-sm text-[#6B7A90]">
+              {searchError || "Data tidak ditemukan."}
             </li>
           )}
         </ul>

@@ -1,57 +1,214 @@
 "use client";
 
-import { useState } from "react";
-import { Download, FileSpreadsheet, Info } from "lucide-react";
-import { PageHeading, Panel } from "@/components/dashboard-ui";
+import { useEffect, useMemo, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import {
-  formatNumber,
-  matchesCategory,
-  type ArchiveItem,
-  type CategoryFilter,
-} from "@/components/arsip-types";
+  ExportSettingsCard,
+  type ExportCategoryKey,
+  type ExportColumnKey,
+  type ExportSortKey,
+} from "@/components/export/export-settings-card";
+import {
+  ExportHistoryTable,
+  type ExportHistoryEntry,
+} from "@/components/export/export-history-table";
+import type { ArchiveItem } from "@/components/arsip-types";
+import type { ArsipStats } from "@/lib/arsip";
 
-const exportOptions: Array<{ value: CategoryFilter; label: string }> = [
-  { value: "ALL", label: "Semua kategori" },
-  { value: "PNS", label: "PNS" },
-  { value: "PENUH_WAKTU", label: "PPPK Penuh Waktu" },
-  { value: "PARUH_WAKTU", label: "PPPK Paruh Waktu" },
+const HISTORY_STORAGE_KEY = "siap_djpt_export_history_v1";
+const ALL_COLUMNS: ExportColumnKey[] = [
+  "NO",
+  "NAMA",
+  "NIP",
+  "NO_BENDEL",
+  "KATEGORI",
+  "CATATAN",
 ];
+
+function formatCompactDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}${month}${day}`;
+}
+
+function formatHistoryDate(date: Date): string {
+  const datePart = new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+  const timePart = new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .format(date)
+    .replace(".", ":");
+  return `${datePart}, ${timePart}`;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.max(1, Math.round(kb))} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
 
 export default function ExportView({
   records,
+  stats,
   onNotify,
 }: {
   records: ArchiveItem[];
+  stats: ArsipStats;
   onNotify: (message: string) => void;
 }) {
-  const [category, setCategory] = useState<CategoryFilter>("ALL");
+  const [isAllSelected, setIsAllSelected] = useState(true);
+  const [selectedCategories, setSelectedCategories] = useState<
+    ExportCategoryKey[]
+  >([]);
+  const [selectedColumns, setSelectedColumns] =
+    useState<ExportColumnKey[]>(ALL_COLUMNS);
+  const [sortBy, setSortBy] = useState<ExportSortKey>("bendel_asc");
   const [busy, setBusy] = useState(false);
-  const count = records.filter((record) =>
-    matchesCategory(record, category),
-  ).length;
+  const [history, setHistory] = useState<ExportHistoryEntry[]>([]);
 
-  async function exportExcel() {
-    if (count === 0) {
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as ExportHistoryEntry[];
+        if (Array.isArray(parsed)) {
+          setHistory(parsed.slice(0, 10));
+        }
+      } catch {
+        // Abaikan jika localStorage tidak tersedia
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const exportCount = useMemo(() => {
+    const hasStats = stats.total > 0;
+    if (isAllSelected) {
+      return hasStats ? stats.total : records.length;
+    }
+    if (selectedCategories.length === 0) return 0;
+
+    if (hasStats) {
+      return selectedCategories.reduce((sum, cat) => {
+        if (cat === "PNS") return sum + stats.pns;
+        if (cat === "PENUH_WAKTU") return sum + stats.pppkPenuhWaktu;
+        if (cat === "PARUH_WAKTU") return sum + stats.pppkParuhWaktu;
+        return sum;
+      }, 0);
+    }
+
+    return records.filter((record) =>
+      selectedCategories.some((cat) =>
+        cat === "PNS"
+          ? record.kategori === "PNS"
+          : record.kategori === "PPPK" && record.pppkType === cat,
+      ),
+    ).length;
+  }, [isAllSelected, records, selectedCategories, stats]);
+
+  function handleSelectAllCategories() {
+    setIsAllSelected(true);
+    setSelectedCategories([]);
+  }
+
+  function handleToggleCategory(category: ExportCategoryKey) {
+    if (isAllSelected) {
+      setIsAllSelected(false);
+      setSelectedCategories([category]);
+      return;
+    }
+
+    setSelectedCategories((current) => {
+      if (current.includes(category)) {
+        const next = current.filter((item) => item !== category);
+        if (next.length === 0) {
+          setIsAllSelected(true);
+        }
+        return next;
+      }
+      return [...current, category];
+    });
+  }
+
+  function handleToggleColumn(column: ExportColumnKey) {
+    setSelectedColumns((current) => {
+      if (current.includes(column)) {
+        if (current.length <= 1) {
+          onNotify("Minimal satu kolom harus dipilih untuk ekspor.");
+          return current;
+        }
+        return current.filter((item) => item !== column);
+      }
+      const nextSet = new Set([...current, column]);
+      return ALL_COLUMNS.filter((item) => nextSet.has(item));
+    });
+  }
+
+  async function handleDownload() {
+    if (exportCount === 0) {
       onNotify("Tidak ada data arsip untuk diekspor.");
       return;
     }
+
     setBusy(true);
     try {
-      const response = await fetch(
-        `/api/arsip/export?kategori=${encodeURIComponent(category)}`,
-      );
+      const params = new URLSearchParams({
+        categories: isAllSelected ? "ALL" : selectedCategories.join(","),
+        columns: selectedColumns.join(","),
+        sort: sortBy,
+      });
+
+      const response = await fetch(`/api/arsip/export?${params.toString()}`);
       if (!response.ok) {
-        const result = (await response.json()) as { error?: string };
+        const result = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
         throw new Error(result.error || "Ekspor Excel gagal.");
       }
-      const file = await response.blob();
-      const url = URL.createObjectURL(file);
+
+      const blob = await response.blob();
+      const now = new Date();
+      const fileName = `SIAP_DJPT_Arsip_Pegawai_${formatCompactDate(now)}.xlsx`;
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `arsip-djpt-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      link.download = fileName;
+      document.body.appendChild(link);
       link.click();
+      link.remove();
       URL.revokeObjectURL(url);
-      onNotify("File Excel berhasil diunduh.");
+
+      const newEntry: ExportHistoryEntry = {
+        id: `${now.getTime()}`,
+        fileName,
+        downloadedAt: formatHistoryDate(now),
+        sizeLabel: formatFileSize(blob.size),
+        status: "Selesai",
+      };
+
+      setHistory((prev) => {
+        const next = [newEntry, ...prev].slice(0, 10);
+        try {
+          window.localStorage.setItem(
+            HISTORY_STORAGE_KEY,
+            JSON.stringify(next),
+          );
+        } catch {
+          // Abaikan jika penyimpanan lokal penuh
+        }
+        return next;
+      });
+
+      onNotify(`File ${fileName} berhasil diunduh.`);
     } catch (error) {
       onNotify(error instanceof Error ? error.message : "Ekspor Excel gagal.");
     } finally {
@@ -60,72 +217,28 @@ export default function ExportView({
   }
 
   return (
-    <div className="animate-content-enter">
-      <PageHeading
-        eyebrow="LAPORAN DAN DOKUMEN"
-        title="Export Data"
-        description="Tinjau jumlah record sesuai kategori sebelum ekspor."
+    <div className="animate-content-enter space-y-6">
+      <PageHeader
+        eyebrow="LAPORAN & EKSPOR"
+        title="Ekspor Data (.xlsx)"
+        subtitle="Unduh rekapan data arsip kepegawaian dalam format Excel spreadsheet."
       />
 
-      <Panel className="mx-auto max-w-3xl p-5 sm:p-8">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F8F3E7] text-[#806321]">
-          <FileSpreadsheet className="h-7 w-7" />
-        </div>
-        <h2 className="mt-5 text-xl font-bold text-[#0B2545]">
-          Export Master Arsip
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Pilih kategori dan lihat estimasi data yang akan disiapkan.
-        </p>
+      <ExportSettingsCard
+        isAllSelected={isAllSelected}
+        selectedCategories={selectedCategories}
+        selectedColumns={selectedColumns}
+        sortBy={sortBy}
+        exportCount={exportCount}
+        busy={busy}
+        onSelectAllCategories={handleSelectAllCategories}
+        onToggleCategory={handleToggleCategory}
+        onToggleColumn={handleToggleColumn}
+        onSortChange={setSortBy}
+        onDownload={() => void handleDownload()}
+      />
 
-        <label className="mt-6 block text-sm font-semibold text-slate-700">
-          Filter kategori
-          <select
-            value={category}
-            onChange={(event) =>
-              setCategory(event.target.value as CategoryFilter)
-            }
-            className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-[#C8A24A] focus:ring-4 focus:ring-[#C8A24A]/15 sm:max-w-sm"
-          >
-            {exportOptions.map((option) => (
-              <option value={option.value} key={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="mt-5 flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <div>
-            <p className="text-sm font-semibold text-slate-700">
-              Record terpilih
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Estimasi mengikuti filter aktif.
-            </p>
-          </div>
-          <p className="text-2xl font-bold text-[#0B2545]">
-            {formatNumber(count)}
-          </p>
-        </div>
-
-        <div className="mt-4 flex gap-3 rounded-xl border border-[#E8D9B3] bg-[#FCF9F1] p-4">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#806321]" />
-          <p className="text-xs leading-relaxed text-slate-600">
-            File `.xlsx` akan berisi semua kolom data arsip yang sesuai kategori.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void exportExcel()}
-          disabled={busy}
-          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B2545] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#153A65] disabled:opacity-60 sm:w-auto"
-        >
-          <Download className="h-4 w-4" />
-          {busy ? "Menyiapkan Excel..." : "Export Excel (.xlsx)"}
-        </button>
-      </Panel>
+      <ExportHistoryTable entries={history} />
     </div>
   );
 }
