@@ -3,6 +3,7 @@ import { getRequestUser } from "@/lib/auth";
 import { writeAuditEntry } from "@/lib/audit";
 import {
   createArsipRecord,
+  deleteArsipRecordsBulk,
   getArsipRecordByNoBendel,
   getArsipRecords,
   getArsipStats,
@@ -211,6 +212,79 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: message }, { status: 500 });
       }
     }
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  let user: Awaited<ReturnType<typeof getRequestUser>>;
+  try {
+    user = await getRequestUser(request);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Gagal memvalidasi sesi.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+  if (user?.role !== "ADMIN_UTAMA") {
+    return NextResponse.json(
+      { error: "Akses khusus ADMIN_UTAMA." },
+      { status: user ? 403 : 401 },
+    );
+  }
+
+  const body = (await request.json().catch(() => null)) as {
+    ids?: unknown;
+  } | null;
+  if (!Array.isArray(body?.ids) || body.ids.length === 0) {
+    return NextResponse.json(
+      { error: "Pilih minimal satu data pegawai untuk dihapus." },
+      { status: 400 },
+    );
+  }
+  if (body.ids.length > 200) {
+    return NextResponse.json(
+      { error: "Maksimal 200 data dapat dihapus sekaligus." },
+      { status: 400 },
+    );
+  }
+
+  const parsedIds = body.ids
+    .map((value) => Number(value))
+    .filter((value) => Number.isSafeInteger(value) && value > 0);
+  if (parsedIds.length === 0) {
+    return NextResponse.json(
+      { error: "Daftar ID arsip tidak valid." },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const deleted = await deleteArsipRecordsBulk(parsedIds);
+    if (deleted.length === 0) {
+      return NextResponse.json(
+        { error: "Data arsip yang dipilih tidak ditemukan." },
+        { status: 404 },
+      );
+    }
+
+    const previewBendels = deleted
+      .slice(0, 5)
+      .map((item) => item.noBendel)
+      .join(", ");
+    const suffix = deleted.length > 5 ? `, dan ${deleted.length - 5} lainnya` : "";
+    await writeAuditEntry(
+      user.username,
+      "delete_records_bulk",
+      `Menghapus ${deleted.length} data arsip (bendel ${previewBendels}${suffix})`,
+    );
+
+    return NextResponse.json({
+      success: true,
+      deletedCount: deleted.length,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Gagal menghapus data arsip.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

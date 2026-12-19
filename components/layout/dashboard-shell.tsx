@@ -56,7 +56,10 @@ export default function DashboardShell() {
   const [loading, setLoading] = useState(true);
   const [selectedBendel, setSelectedBendel] = useState<number | null>(null);
   const [selectedItem, setSelectedItem] = useState<ArchiveItem | null>(null);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: "default" | "error";
+  } | null>(null);
   const [dateLabel, setDateLabel] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeUser, setActiveUser] = useState<ActiveUser | null>(null);
@@ -88,9 +91,12 @@ export default function DashboardShell() {
     records[0] ??
     null;
 
-  const notify = useCallback((message: string) => {
-    setToast(message);
-  }, []);
+  const notify = useCallback(
+    (message: string, tone: "default" | "error" = "default") => {
+      setToast({ message, tone });
+    },
+    [],
+  );
 
   const searchRecords = useCallback<RecordSearch>(
     async (query, category, page, limit, signal) => {
@@ -199,7 +205,7 @@ export default function DashboardShell() {
         );
         if (flashMessage) {
           window.sessionStorage.removeItem("siap_djpt_flash_toast");
-          setToast(flashMessage);
+          setToast({ message: flashMessage, tone: "default" });
         }
       } catch {
         // Abaikan jika sessionStorage tidak tersedia
@@ -244,7 +250,7 @@ export default function DashboardShell() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), 3500);
+    const timer = window.setTimeout(() => setToast(null), 3500);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -340,6 +346,7 @@ export default function DashboardShell() {
               setSelectedItem(record);
             }}
             onSearchRecords={searchRecords}
+            onDataMutated={() => void refreshWithNotice()}
             onNavigate={navigate}
             onNotify={notify}
           />
@@ -378,6 +385,7 @@ export default function DashboardShell() {
               setSelectedItem(record);
             }}
             onSearchRecords={searchRecords}
+            onDataMutated={() => void refreshWithNotice()}
             onNavigate={navigate}
             onNotify={notify}
           />
@@ -396,14 +404,16 @@ export default function DashboardShell() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-[#0B2447] px-4 py-3 text-sm font-medium text-white shadow-xl"
+          className={`fixed bottom-5 left-1/2 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-xl ${
+            toast.tone === "error" ? "bg-[#D61F26]" : "bg-[#0B2447]"
+          }`}
         >
-          <span>{toast}</span>
+          <span>{toast.message}</span>
           <button
             type="button"
             aria-label="Tutup notifikasi"
-            onClick={() => setToast("")}
-            className="rounded-lg p-1 text-white/70 transition hover:bg-white/10 hover:text-white"
+            onClick={() => setToast(null)}
+            className="rounded-lg p-1 text-white/75 transition hover:bg-white/15 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>

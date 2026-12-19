@@ -420,6 +420,24 @@ export async function deleteArsipRecord(id: number): Promise<ArsipRecord | null>
   return data ? mapEmployeeRow(data as EmployeeRow) : null;
 }
 
+export async function deleteArsipRecordsBulk(
+  ids: number[],
+): Promise<ArsipRecord[]> {
+  const uniqueIds = Array.from(
+    new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0)),
+  );
+  if (uniqueIds.length === 0) return [];
+  const { data, error } = await getSupabaseAdminClient()
+    .from("employees")
+    .delete()
+    .in("no_bendel_sort", uniqueIds)
+    .select(EMPLOYEE_SELECT);
+  if (error) throwDatabaseError("Gagal menghapus beberapa data pegawai", error);
+  const deleted = ((data ?? []) as EmployeeRow[]).map(mapEmployeeRow);
+  if (deleted.length > 0) invalidateArsipStatsCache();
+  return deleted;
+}
+
 export async function insertArsipRecordsChunk(
   records: ArsipRecord[],
 ): Promise<ArsipRecord[]> {

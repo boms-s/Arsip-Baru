@@ -4,22 +4,28 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Archive, Briefcase, UserPlus, Users } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { SearchFilterCard } from "@/components/dashboard/search-filter-card";
 import { ArsipTable } from "@/components/dashboard/arsip-table";
 import { EmployeeDetailModal } from "@/components/dashboard/employee-detail-modal";
 import { useDebounce } from "@/hooks/use-debounce";
-import type {
-  ArchiveItem,
-  CategoryFilter,
-  RecordSearch,
-  ViewId,
+import {
+  formatBendel,
+  type ArchiveItem,
+  type CategoryFilter,
+  type RecordSearch,
+  type ViewId,
 } from "@/components/arsip-types";
 import type { ArsipStats } from "@/lib/arsip";
 
 const DASHBOARD_LIMIT = 8;
 const DETAIL_PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
+
+type DeleteTarget =
+  | { type: "single"; record: ArchiveItem }
+  | { type: "bulk"; ids: number[] };
 
 export default function DashboardView({
   records,
@@ -30,6 +36,7 @@ export default function DashboardView({
   dataVersion = 0,
   onSelect,
   onSearchRecords,
+  onDataMutated,
   onNavigate,
   onNotify,
 }: {
@@ -43,11 +50,13 @@ export default function DashboardView({
   dataVersion?: number;
   onSelect: (record: ArchiveItem) => void;
   onSearchRecords: RecordSearch;
+  onDataMutated?: () => void;
   onNavigate: (view: ViewId) => void;
-  onNotify: (message: string) => void;
+  onNotify: (message: string, tone?: "default" | "error") => void;
 }) {
   const isDetail = mode === "detail";
   const pageSize = isDetail ? DETAIL_PAGE_SIZE : DASHBOARD_LIMIT;
+  const canDelete = isAdmin;
 
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebounce(query, SEARCH_DEBOUNCE_MS);
@@ -68,6 +77,11 @@ export default function DashboardView({
   const [fetchError, setFetchError] = useState("");
   const [detailModalRecord, setDetailModalRecord] =
     useState<ArchiveItem | null>(null);
+
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const resultControllerRef = useRef<AbortController | null>(null);
@@ -102,7 +116,7 @@ export default function DashboardView({
         setResultRecords([]);
         setTotalFiltered(0);
         setTotalPages(1);
-        onNotify(message);
+        onNotify(message, "error");
       })
       .finally(() => {
         if (active && !controller.signal.aborted) {
@@ -129,6 +143,7 @@ export default function DashboardView({
     setSearching(true);
     setFetchError("");
     setQuery(nextValue);
+    setSelectedIds([]);
     setPage(1);
   }
 
@@ -136,6 +151,7 @@ export default function DashboardView({
     setSearching(query !== "");
     setFetchError("");
     setQuery("");
+    setSelectedIds([]);
     setPage(1);
     searchInputRef.current?.focus();
   }
@@ -145,6 +161,7 @@ export default function DashboardView({
     setSearching(true);
     setFetchError("");
     setCategory(nextCategory);
+    setSelectedIds([]);
     setPage(1);
   }
 
@@ -154,14 +171,155 @@ export default function DashboardView({
     setFetchError("");
     setQuery("");
     setCategory("ALL");
+    setSelectedIds([]);
     setPage(1);
     searchInputRef.current?.focus();
+  }
+
+  function handlePageChange(nextPage: number) {
+    setSearching(true);
+    setFetchError("");
+    setSelectedIds([]);
+    setPage(nextPage);
   }
 
   function handleOpenDetail(record: ArchiveItem) {
     onSelect(record);
     setDetailModalRecord(record);
   }
+
+  function handleToggleSelect(id: number) {
+    setSelectedIds((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id],
+    );
+  }
+
+  function handleToggleSelectAll() {
+    const pageIds = resultRecords.map((record) => record.id);
+    if (pageIds.length === 0) return;
+    const allSelected = pageIds.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds((current) =>
+        current.filter((id) => !pageIds.includes(id)),
+      );
+    } else {
+      setSelectedIds((current) => Array.from(new Set([...current, ...pageIds])));
+    }
+  }
+
+  function openSingleDelete(record: ArchiveItem) {
+    setDeleteError("");
+    setDeleteTarget({ type: "single", record });
+  }
+
+  function openBulkDelete() {
+    if (selectedIds.length === 0) return;
+    setDeleteError("");
+    setDeleteTarget({ type: "bulk", ids: [...selectedIds] });
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError("");
+
+    try {
+      if (deleteTarget.type === "single") {
+        const targetRecord = deleteTarget.record;
+        const response = await fetch(`/api/arsip/${targetRecord.id}`, {
+          method: "DELETE",
+        });
+        const result = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        if (!response.ok) {
+          throw new Error(
+            result?.error || "Gagal menghapus data pegawai. Coba lagi.",
+          );
+        }
+
+        const employeeName = targetRecord.nama || formatBendel(targetRecord.noBendel);
+        const remainingOnPage = resultRecords.filter(
+          (item) => item.id !== targetRecord.id,
+        ).length;
+
+        setDeleteTarget(null);
+        if (detailModalRecord?.id === targetRecord.id) {
+          setDetailModalRecord(null);
+        }
+        setSelectedIds((current) =>
+          current.filter((id) => id !== targetRecord.id),
+        );
+        onNotify(`Data ${employeeName} berhasil dihapus.`);
+        onDataMutated?.();
+        setSearching(true);
+        if (remainingOnPage === 0 && page > 1) {
+          setPage((current) => Math.max(1, current - 1));
+        } else {
+          setRetryToken((count) => count + 1);
+        }
+      } else {
+        const targetIds = deleteTarget.ids;
+        const response = await fetch("/api/arsip", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: targetIds }),
+        });
+        const result = (await response.json().catch(() => null)) as {
+          error?: string;
+          deletedCount?: number;
+        } | null;
+        if (!response.ok) {
+          throw new Error(
+            result?.error || "Gagal menghapus data pegawai yang dipilih.",
+          );
+        }
+
+        const deletedCount = result?.deletedCount ?? targetIds.length;
+        const deletedSet = new Set(targetIds);
+        const remainingOnPage = resultRecords.filter(
+          (item) => !deletedSet.has(item.id),
+        ).length;
+
+        setDeleteTarget(null);
+        if (detailModalRecord && deletedSet.has(detailModalRecord.id)) {
+          setDetailModalRecord(null);
+        }
+        setSelectedIds([]);
+        onNotify(`${deletedCount} data berhasil dihapus.`);
+        onDataMutated?.();
+        setSearching(true);
+        if (remainingOnPage === 0 && page > 1) {
+          setPage((current) => Math.max(1, current - 1));
+        } else {
+          setRetryToken((count) => count + 1);
+        }
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Terjadi kesalahan jaringan saat menghapus data.";
+      setDeleteError(message);
+      onNotify(message, "error");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  const confirmTitle =
+    deleteTarget?.type === "bulk"
+      ? `Hapus ${deleteTarget.ids.length} data pegawai?`
+      : "Hapus data pegawai?";
+
+  const confirmDescription =
+    deleteTarget?.type === "single"
+      ? `Data ${deleteTarget.record.nama || "pegawai"} (${formatBendel(deleteTarget.record.noBendel)}) akan dihapus permanen dari arsip dan dicatat di log audit. Tindakan ini tidak dapat dibatalkan.`
+      : deleteTarget?.type === "bulk"
+        ? `Hapus ${deleteTarget.ids.length} data pegawai yang dipilih? Tindakan ini tidak dapat dibatalkan.`
+        : "";
 
   return (
     <div className="animate-content-enter space-y-6">
@@ -194,21 +352,21 @@ export default function DashboardView({
           <StatCard
             title="Total Arsip Pegawai (Bendel)"
             value={stats.total}
-            caption=""
+            caption="Record terindeks"
             icon={Archive}
             tone="blue"
           />
           <StatCard
             title="Pegawai PNS"
             value={stats.pns}
-            caption=""
+            caption="Kategori dari API arsip"
             icon={Users}
             tone="blue"
           />
           <StatCard
             title="PPPK Penuh Waktu"
             value={stats.pppkPenuhWaktu}
-            caption=""
+            caption="Font Biru Excel"
             icon={Briefcase}
             tone="gold"
             captionClassName="text-[#1D5FE0]"
@@ -216,7 +374,7 @@ export default function DashboardView({
           <StatCard
             title="PPPK Paruh Waktu"
             value={stats.pppkParuhWaktu}
-            caption=""
+            caption="Font Merah Excel"
             icon={Briefcase}
             tone="red"
             valueClassName="text-[#D61F26]"
@@ -236,7 +394,7 @@ export default function DashboardView({
       />
 
       <ArsipTable
-        title="Daftar Arsip Pegawai"
+        title="Daftar Arsip Pegawai Terbaru"
         records={resultRecords}
         loading={searching}
         error={fetchError}
@@ -245,11 +403,14 @@ export default function DashboardView({
         pageSize={pageSize}
         totalFiltered={totalFiltered}
         totalPages={totalPages}
-        onPageChange={(nextPage) => {
-          setSearching(true);
-          setFetchError("");
-          setPage(nextPage);
-        }}
+        canDelete={canDelete}
+        selectedIds={selectedIds}
+        onToggleSelect={handleToggleSelect}
+        onToggleSelectAll={handleToggleSelectAll}
+        onClearSelection={() => setSelectedIds([])}
+        onDeleteRecord={openSingleDelete}
+        onDeleteSelected={openBulkDelete}
+        onPageChange={handlePageChange}
         onOpenDetail={handleOpenDetail}
         onResetFilters={handleResetFilters}
         onRetry={() => {
@@ -259,13 +420,36 @@ export default function DashboardView({
         }}
       />
 
-      <EmployeeDetailModal
-        key={detailModalRecord?.noBendel ?? "closed"}
-        record={detailModalRecord}
-        isAdmin={isAdmin}
-        onClose={() => setDetailModalRecord(null)}
-        onNavigate={onNavigate}
-        onNotify={onNotify}
+      {detailModalRecord && (
+        <EmployeeDetailModal
+          key={detailModalRecord.noBendel}
+          record={detailModalRecord}
+          isAdmin={isAdmin}
+          onClose={() => setDetailModalRecord(null)}
+          onDeleteRecord={canDelete ? openSingleDelete : undefined}
+          onNavigate={onNavigate}
+          onNotify={onNotify}
+        />
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={confirmTitle}
+        description={confirmDescription}
+        confirmLabel="Ya, hapus"
+        cancelLabel="Batal"
+        loading={deleting}
+        error={deleteError}
+        requireConfirmText={
+          deleteTarget?.type === "bulk" && deleteTarget.ids.length >= 5
+            ? "HAPUS"
+            : undefined
+        }
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => {
+          setDeleteError("");
+          setDeleteTarget(null);
+        }}
       />
     </div>
   );

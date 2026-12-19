@@ -5,6 +5,8 @@ export type ButtonVariant =
   | "navy"
   | "gold"
   | "success"
+  | "danger"
+  | "dangerOutline"
   | "ghost"
   | "outline";
 
@@ -17,6 +19,10 @@ const variantStyles: Record<ButtonVariant, string> = {
   gold: "bg-[#C9A24B] text-[#0B2447] hover:bg-[#B8913A] shadow-xs focus-visible:ring-[#C9A24B]",
   success:
     "bg-[#1E8E5A] text-white hover:bg-[#177449] shadow-xs focus-visible:ring-[#1E8E5A]",
+  danger:
+    "bg-[#D61F26] text-white hover:bg-[#B91C1C] shadow-xs focus-visible:ring-[#D61F26]",
+  dangerOutline:
+    "border border-[#F8B4B4] bg-white text-[#D61F26] hover:bg-[#FEF2F2] focus-visible:ring-[#D61F26]",
   ghost:
     "bg-transparent text-[#6B7A90] hover:bg-[#F5F7FB] hover:text-[#0B2447] focus-visible:ring-[#1D5FE0]",
   outline:

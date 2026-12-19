@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { Camera, MapPin, Printer, Wrench, X } from "lucide-react";
+import { Camera, MapPin, Printer, Trash2, Wrench, X } from "lucide-react";
 import { CategoryBadge } from "@/components/ui/badge";
 import {
   boxValue,
@@ -21,12 +21,14 @@ export function EmployeeDetailModal({
   record,
   isAdmin,
   onClose,
+  onDeleteRecord,
   onNavigate,
   onNotify,
 }: {
   record: ArchiveItem | null;
   isAdmin: boolean;
   onClose: () => void;
+  onDeleteRecord?: (record: ArchiveItem) => void;
   onNavigate: (view: ViewId) => void;
   onNotify: (message: string) => void;
 }) {
@@ -217,6 +219,17 @@ export function EmployeeDetailModal({
               <Printer className="h-4 w-4 text-[#0B2447]" />
               <span>Cetak Label SIK</span>
             </button>
+
+            {isAdmin && onDeleteRecord && (
+              <button
+                type="button"
+                onClick={() => onDeleteRecord(record)}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#F8B4B4] bg-white px-4 py-2.5 text-sm font-semibold text-[#D61F26] transition duration-150 hover:bg-[#FEF2F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D61F26]"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Hapus Data</span>
+              </button>
+            )}
 
             {isAdmin && (
               <button
