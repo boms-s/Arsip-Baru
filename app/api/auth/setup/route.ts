@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     });
     await writeAuditEntry(user.username, "setup", "Membuat akun ADMIN_UTAMA pertama");
     const response = NextResponse.json({ user: getPublicUser(user) });
-    response.cookies.set(SESSION_COOKIE, createSessionToken(user.id), sessionCookieOptions());
+    response.cookies.set(SESSION_COOKIE, createSessionToken(user), sessionCookieOptions());
     return response;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Gagal menyiapkan akun admin.";

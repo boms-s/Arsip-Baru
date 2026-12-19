@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Archive,
   BriefcaseBusiness,
@@ -17,21 +17,21 @@ import {
   X,
 } from "lucide-react";
 import { Avatar, PageHeading, Panel } from "@/components/dashboard-ui";
-import { compareBendelAscending } from "@/lib/bendel";
 import {
   categoryLabel,
   formatBendel,
   formatNumber,
-  matchesCategory,
   type ArchiveItem,
   type CategoryFilter,
+  type RecordSearch,
   type ViewId,
 } from "@/components/arsip-types";
+import type { ArsipStats } from "@/lib/arsip";
 
 const PAGE_SIZE = 8;
 const DETAIL_ROW_HEIGHT = 36;
-const DETAIL_VISIBLE_ROWS = 70;
-const DETAIL_OVERSCAN = 10;
+const DETAIL_PAGE_SIZE = 100;
+const SEARCH_DEBOUNCE_MS = 300;
 
 const categoryFilters: Array<{ value: CategoryFilter; label: string }> = [
   { value: "ALL", label: "Semua Data" },
@@ -42,98 +42,195 @@ const categoryFilters: Array<{ value: CategoryFilter; label: string }> = [
 
 export default function DashboardView({
   records,
+  stats,
   updatedAt,
   mode = "dashboard",
   selectedRecord,
   isAdmin = false,
   onSelect,
+  onSearchRecords,
   onNavigate,
   onNotify,
 }: {
   records: ArchiveItem[];
+  stats: ArsipStats;
   updatedAt: string;
   mode?: "dashboard" | "detail";
   selectedRecord: ArchiveItem | null;
   isAdmin?: boolean;
   onSelect: (record: ArchiveItem) => void;
+  onSearchRecords: RecordSearch;
   onNavigate: (view: ViewId) => void;
   onNotify: (message: string) => void;
 }) {
   const compact = mode !== "dashboard";
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [searchRevision, setSearchRevision] = useState(0);
   const [category, setCategory] = useState<CategoryFilter>("ALL");
   const [page, setPage] = useState(1);
-  const [virtualStart, setVirtualStart] = useState(0);
+  const [resultRecords, setResultRecords] = useState(records);
+  const [totalFiltered, setTotalFiltered] = useState(records.length);
+  const [totalPages, setTotalPages] = useState(1);
+  const [searching, setSearching] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const nextDetailPage = useRef(2);
+  const [blockedDetailPage, setBlockedDetailPage] = useState<number | null>(null);
+  const moreRequestRef = useRef<AbortController | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const tableScrollContainer = useRef<HTMLDivElement>(null);
+  const loadMoreSentinel = useRef<HTMLDivElement>(null);
+  const resultController = useRef<AbortController | null>(null);
 
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase("id-ID");
-    return records
-      .filter((record) => {
-        if (!matchesCategory(record, category)) return false;
-        if (!needle) return true;
-        return [
-          record.nama,
-          record.nip,
-          String(record.noBendel),
-          formatBendel(record.noBendel),
-          record.rackLabel,
-          record.boxLabel,
-          record.rackLabel ? `rak ${record.rackLabel}` : "",
-          record.boxLabel ? `kotak ${record.boxLabel}` : "",
-        ]
-          .join(" ")
-          .toLocaleLowerCase("id-ID")
-          .includes(needle);
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => {
+        setDebouncedQuery(query);
+        setSearchRevision((revision) => revision + 1);
+      },
+      SEARCH_DEBOUNCE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    resultController.current?.abort();
+    moreRequestRef.current?.abort();
+    resultController.current = controller;
+    void onSearchRecords(
+      debouncedQuery,
+      category,
+      compact ? 1 : page,
+      compact ? DETAIL_PAGE_SIZE : PAGE_SIZE,
+      controller.signal,
+    )
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setResultRecords(result.records);
+        setTotalFiltered(result.totalFiltered);
+        setTotalPages(Math.max(1, result.totalPages));
+        nextDetailPage.current = 2;
+        setBlockedDetailPage(null);
+        if (compact) tableScrollContainer.current?.scrollTo({ top: 0 });
       })
-      .sort(compareBendelAscending);
-  }, [category, query, records]);
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.error("Gagal mencari arsip melalui server.", error);
+        onNotify(
+          error instanceof Error ? error.message : "Gagal mencari arsip.",
+        );
+        setResultRecords([]);
+        setTotalFiltered(0);
+        setTotalPages(1);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSearching(false);
+      });
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const activePage = Math.min(page, pageCount);
-  const pageRecords = filtered.slice((activePage - 1) * PAGE_SIZE, activePage * PAGE_SIZE);
-  const rowStart = compact
-    ? Math.min(virtualStart, Math.max(0, filtered.length - DETAIL_VISIBLE_ROWS))
-    : 0;
-  const tableRecords = compact
-    ? filtered.slice(rowStart, rowStart + DETAIL_VISIBLE_ROWS)
-    : pageRecords;
-  const topSpacerHeight = compact ? rowStart * DETAIL_ROW_HEIGHT : 0;
-  const bottomSpacerHeight = compact
-    ? Math.max(0, (filtered.length - rowStart - tableRecords.length) * DETAIL_ROW_HEIGHT)
-    : 0;
-  const stats = [
+    return () => controller.abort();
+  }, [
+    category,
+    compact,
+    debouncedQuery,
+    onNotify,
+    onSearchRecords,
+    page,
+    searchRevision,
+  ]);
+
+  const loadNextDetailPage = useCallback(async (retry = false) => {
+    if (
+      loadingMore ||
+      searching ||
+      nextDetailPage.current > totalPages ||
+      (!retry && blockedDetailPage === nextDetailPage.current) ||
+      resultRecords.length >= totalFiltered
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    moreRequestRef.current?.abort();
+    moreRequestRef.current = controller;
+    setLoadingMore(true);
+    const requestedPage = nextDetailPage.current;
+    try {
+      const result = await onSearchRecords(
+        debouncedQuery,
+        category,
+        requestedPage,
+        DETAIL_PAGE_SIZE,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setResultRecords((current) => [...current, ...result.records]);
+      nextDetailPage.current = requestedPage + 1;
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setBlockedDetailPage(requestedPage);
+        console.error("Gagal memuat halaman arsip berikutnya.", error);
+        onNotify(
+          error instanceof Error
+            ? error.message
+            : "Gagal memuat arsip berikutnya.",
+        );
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoadingMore(false);
+    }
+  }, [
+    category,
+    debouncedQuery,
+    blockedDetailPage,
+    loadingMore,
+    onNotify,
+    onSearchRecords,
+    resultRecords.length,
+    searching,
+    totalFiltered,
+    totalPages,
+  ]);
+
+  useEffect(() => {
+    if (!compact || !loadMoreSentinel.current || !tableScrollContainer.current) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void loadNextDetailPage();
+        }
+      },
+      { root: tableScrollContainer.current, rootMargin: "160px" },
+    );
+    observer.observe(loadMoreSentinel.current);
+    return () => observer.disconnect();
+  }, [compact, loadNextDetailPage]);
+  const statsCards = [
     {
       label: "Total Arsip Pegawai (Bendel)",
-      value: formatNumber(records.length),
+      value: formatNumber(stats.total),
       note: "Record terindeks",
       icon: Archive,
       className: "text-[#0B2545] bg-blue-50",
     },
     {
       label: "Pegawai PNS",
-      value: formatNumber(
-        records.filter((record) => record.kategori === "PNS").length,
-      ),
+      value: formatNumber(stats.pns),
       note: "Kategori dari API arsip",
       icon: Users,
       className: "text-[#0B2545] bg-blue-50",
     },
     {
       label: "PPPK Penuh Waktu",
-      value: formatNumber(
-        records.filter((record) => record.pppkType === "PENUH_WAKTU").length,
-      ),
+      value: formatNumber(stats.pppkPenuhWaktu),
       note: "Font Biru Excel",
       icon: BriefcaseBusiness,
       className: "text-[#8A6B25] bg-[#FAF5E9]",
     },
     {
       label: "PPPK Paruh Waktu",
-      value: formatNumber(
-        records.filter((record) => record.pppkType === "PARUH_WAKTU").length,
-      ),
+      value: formatNumber(stats.pppkParuhWaktu),
       note: "Font Merah Excel",
       icon: BriefcaseBusiness,
       className: "text-red-700 bg-red-50",
@@ -141,23 +238,34 @@ export default function DashboardView({
   ];
 
   function resetFilters() {
+    const changed = query !== "" || category !== "ALL" || page !== 1;
+    resultController.current?.abort();
+    moreRequestRef.current?.abort();
+    setSearching(changed);
+    setLoadingMore(false);
     setQuery("");
     setCategory("ALL");
     setPage(1);
-    setVirtualStart(0);
     tableScrollContainer.current?.scrollTo({ top: 0 });
     searchInput.current?.focus();
   }
 
   function setCategoryFilter(value: CategoryFilter) {
+    if (value === category) return;
+    resultController.current?.abort();
+    moreRequestRef.current?.abort();
+    setSearching(true);
+    setLoadingMore(false);
     setCategory(value);
     setPage(1);
-    setVirtualStart(0);
     tableScrollContainer.current?.scrollTo({ top: 0 });
   }
 
-  const firstItem = filtered.length ? (activePage - 1) * PAGE_SIZE + 1 : 0;
-  const lastItem = Math.min(activePage * PAGE_SIZE, filtered.length);
+  const activePage = Math.min(page, totalPages);
+  const firstItem =
+    totalFiltered === 0 ? 0 : (activePage - 1) * PAGE_SIZE + 1;
+  const lastItem = Math.min(activePage * PAGE_SIZE, totalFiltered);
+  const tableRecords = resultRecords;
   const headCellClass = compact
     ? "sticky top-0 z-10 border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-700"
     : "px-2.5 py-3 font-semibold";
@@ -167,16 +275,6 @@ export default function DashboardView({
   const numberCellClass = compact
     ? "h-9 border border-slate-300 px-1 py-1.5 text-xs"
     : headCellClass;
-
-  function handleTableScroll(event: React.UIEvent<HTMLDivElement>) {
-    if (!compact) return;
-    const nextStart = Math.max(
-      0,
-      Math.floor(event.currentTarget.scrollTop / DETAIL_ROW_HEIGHT) -
-        DETAIL_OVERSCAN,
-    );
-    setVirtualStart((current) => (current === nextStart ? current : nextStart));
-  }
 
   return (
     <div className="animate-content-enter">
@@ -211,7 +309,7 @@ export default function DashboardView({
           aria-label="Statistik arsip"
           className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
         >
-          {stats.map(({ label, value, note, icon: Icon, className }) => (
+          {statsCards.map(({ label, value, note, icon: Icon, className }) => (
             <Panel key={label} className="p-5">
               <div className="flex items-start justify-between gap-2">
                 <p className="min-h-10 text-sm font-semibold leading-relaxed text-slate-600">
@@ -251,9 +349,13 @@ export default function DashboardView({
             ref={searchInput}
             value={query}
             onChange={(event) => {
+              resultController.current?.abort();
+              moreRequestRef.current?.abort();
+              setSearching(true);
+              setLoadingMore(false);
               setQuery(event.target.value);
+              setSearching(event.target.value !== debouncedQuery);
               setPage(1);
-              setVirtualStart(0);
               tableScrollContainer.current?.scrollTo({ top: 0 });
             }}
             placeholder="Cari nama, NIP, No. Bendel, Rak, atau Kotak..."
@@ -264,9 +366,13 @@ export default function DashboardView({
             <button
               type="button"
               onClick={() => {
+                resultController.current?.abort();
+                moreRequestRef.current?.abort();
+                setSearching(true);
+                setLoadingMore(false);
                 setQuery("");
+                setSearching(query !== "" || category !== "ALL" || page !== 1);
                 setPage(1);
-                setVirtualStart(0);
                 tableScrollContainer.current?.scrollTo({ top: 0 });
               }}
               aria-label="Hapus pencarian"
@@ -322,21 +428,27 @@ export default function DashboardView({
               </h2>
               <p className="mt-1 text-xs text-slate-500">
                 Klik baris untuk melihat profil dan locator.
+                {searching && (
+                  <span className="ml-2 inline-flex items-center gap-1 text-[#806321]">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#C8A24A]" />
+                    Memperbarui
+                  </span>
+                )}
               </p>
             </div>
             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500">
-              {formatNumber(filtered.length)} data
+              {formatNumber(totalFiltered)} data
             </span>
           </div>
           {tableRecords.length === 0 ? (
             <div className="p-10 text-center">
               <Search className="mx-auto h-7 w-7 text-slate-300" />
               <p className="mt-2 text-sm font-semibold text-slate-700">
-                {records.length === 0
+                {stats.total === 0
                   ? "Belum ada data arsip pegawai"
                   : "Tidak ada data yang cocok"}
               </p>
-              {records.length > 0 && (
+              {stats.total > 0 && (
                 <button
                   type="button"
                   onClick={resetFilters}
@@ -349,7 +461,6 @@ export default function DashboardView({
           ) : (
             <div
               ref={tableScrollContainer}
-              onScroll={handleTableScroll}
               className={
                 compact
                   ? "max-h-[72vh] overflow-y-auto overflow-x-hidden"
@@ -408,15 +519,6 @@ export default function DashboardView({
                   </tr>
                 </thead>
                 <tbody className={compact ? "" : "divide-y divide-slate-100"}>
-                  {topSpacerHeight > 0 && (
-                    <tr aria-hidden="true">
-                      <td
-                        colSpan={5}
-                        className="border-0 p-0"
-                        style={{ height: topSpacerHeight }}
-                      />
-                    </tr>
-                  )}
                   {tableRecords.map((record, index) => {
                     const selected =
                       selectedRecord?.noBendel === record.noBendel;
@@ -445,7 +547,7 @@ export default function DashboardView({
                         {compact ? (
                           <>
                             <td className={`${numberCellClass} text-center text-slate-500`}>
-                              {rowStart + index + 1}
+                              {index + 1}
                             </td>
                             <td className={`${bodyCellClass} overflow-hidden`}>
                               <span className="block truncate font-semibold text-slate-800" title={record.nama}>
@@ -497,42 +599,67 @@ export default function DashboardView({
                       </tr>
                     );
                   })}
-                  {bottomSpacerHeight > 0 && (
-                    <tr aria-hidden="true">
-                      <td
-                        colSpan={5}
-                        className="border-0 p-0"
-                        style={{ height: bottomSpacerHeight }}
-                      />
-                    </tr>
-                  )}
                 </tbody>
               </table>
+              {compact && (
+                <div
+                  ref={loadMoreSentinel}
+                  className="flex min-h-9 items-center justify-center text-xs text-slate-400"
+                  aria-live="polite"
+                >
+                  {loadingMore
+                    ? "Memuat baris berikutnya..."
+                    : blockedDetailPage !== null
+                      ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBlockedDetailPage(null);
+                              void loadNextDetailPage(true);
+                            }}
+                            className="font-semibold text-[#806321] hover:underline"
+                          >
+                            Gagal memuat. Klik untuk mencoba lagi.
+                          </button>
+                        )
+                    : resultRecords.length < totalFiltered
+                      ? "Gulir untuk memuat lebih banyak"
+                      : ""}
+                </div>
+              )}
             </div>
           )}
           {!compact && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 sm:px-5">
               <p className="text-xs text-slate-500">
-                {firstItem}–{lastItem} dari {formatNumber(filtered.length)}
+                {firstItem}–{lastItem} dari {formatNumber(totalFiltered)}
               </p>
               <div className="flex items-center gap-2">
                 <span className="mr-1 text-xs text-slate-500">
-                  {activePage}/{pageCount}
+                  {activePage}/{totalPages}
                 </span>
                 <PaginationButton
                   label="Halaman sebelumnya"
                   disabled={activePage <= 1}
                   onClick={() =>
-                    setPage((current) => Math.max(1, current - 1))
+                    {
+                      resultController.current?.abort();
+                      setSearching(true);
+                      setPage((current) => Math.max(1, current - 1));
+                    }
                   }
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </PaginationButton>
                 <PaginationButton
                   label="Halaman berikutnya"
-                  disabled={activePage >= pageCount}
+                  disabled={activePage >= totalPages}
                   onClick={() =>
-                    setPage((current) => Math.min(pageCount, current + 1))
+                    {
+                      resultController.current?.abort();
+                      setSearching(true);
+                      setPage((current) => Math.min(totalPages, current + 1));
+                    }
                   }
                 >
                   <ChevronRight className="h-4 w-4" />

@@ -68,7 +68,13 @@ const EMPLOYEE_SELECT =
   "id,full_name,nama,nip,no_bendel,no_bendel_sort,kategori,pppk_type,status_data,duplikat_nip,catatan,no_rak,no_kotak,photo_path,created_at,updated_at";
 const PAGE_SIZE = 1000;
 const IMPORT_CHUNK_SIZE = 500;
+const STATS_CACHE_TTL_MS = 45_000;
 let legacyEmployeesSeeded: Promise<void> | undefined;
+let cachedStats:
+  | { value: ArsipStats; expiresAt: number }
+  | undefined;
+let statsRequest: Promise<ArsipStats> | undefined;
+let statsRevision = 0;
 
 function throwDatabaseError(
   operation: string,
@@ -200,6 +206,35 @@ export async function getArsipData(): Promise<ArsipDataset> {
 }
 
 export async function getArsipStats(): Promise<ArsipStats> {
+  if (cachedStats && cachedStats.expiresAt > Date.now()) {
+    return cachedStats.value;
+  }
+  if (statsRequest) return statsRequest;
+
+  const revision = statsRevision;
+  const request = loadArsipStats();
+  statsRequest = request;
+  try {
+    const stats = await request;
+    if (revision === statsRevision) {
+      cachedStats = {
+        value: stats,
+        expiresAt: Date.now() + STATS_CACHE_TTL_MS,
+      };
+    }
+    return stats;
+  } finally {
+    if (statsRequest === request) statsRequest = undefined;
+  }
+}
+
+export function invalidateArsipStatsCache(): void {
+  statsRevision++;
+  cachedStats = undefined;
+  statsRequest = undefined;
+}
+
+async function loadArsipStats(): Promise<ArsipStats> {
   await ensureLegacyEmployeesSeeded();
   const client = getSupabaseAdminClient();
   const count = async (filters: Array<[string, string]> = []) => {
@@ -252,6 +287,7 @@ export async function getArsipStats(): Promise<ArsipStats> {
 export interface ArsipQuery {
   query: string;
   kategori: "ALL" | "PNS" | "PPPK";
+  pppkType?: "PENUH_WAKTU" | "PARUH_WAKTU";
   status: "ALL" | StatusDataArsip;
   page: number;
   limit: number;
@@ -295,6 +331,9 @@ export async function queryArsipRecords(input: ArsipQuery): Promise<{
       .order("no_bendel_sort", { ascending: true, nullsFirst: false });
     if (input.kategori !== "ALL") {
       query = query.eq("kategori", input.kategori);
+    }
+    if (input.pppkType) {
+      query = query.eq("pppk_type", input.pppkType);
     }
     if (input.status !== "ALL") {
       query = query.eq("status_data", input.status);
@@ -347,6 +386,7 @@ export async function createArsipRecord(
     .select(EMPLOYEE_SELECT)
     .single();
   if (error) throwDatabaseError("Gagal menyimpan data pegawai", error);
+  invalidateArsipStatsCache();
   return mapEmployeeRow(data as EmployeeRow);
 }
 
@@ -364,6 +404,7 @@ export async function updateArsipRecord(
     .select(EMPLOYEE_SELECT)
     .maybeSingle();
   if (error) throwDatabaseError("Gagal memperbarui data pegawai", error);
+  if (data) invalidateArsipStatsCache();
   return data ? mapEmployeeRow(data as EmployeeRow) : null;
 }
 
@@ -375,6 +416,7 @@ export async function deleteArsipRecord(id: number): Promise<ArsipRecord | null>
     .select(EMPLOYEE_SELECT)
     .maybeSingle();
   if (error) throwDatabaseError("Gagal menghapus data pegawai", error);
+  if (data) invalidateArsipStatsCache();
   return data ? mapEmployeeRow(data as EmployeeRow) : null;
 }
 
@@ -390,5 +432,7 @@ export async function insertArsipRecordsChunk(
     )
     .select(EMPLOYEE_SELECT);
   if (error) throwDatabaseError("Gagal mengimpor data pegawai", error);
-  return ((data ?? []) as EmployeeRow[]).map(mapEmployeeRow);
+  const inserted = ((data ?? []) as EmployeeRow[]).map(mapEmployeeRow);
+  if (inserted.length > 0) invalidateArsipStatsCache();
+  return inserted;
 }

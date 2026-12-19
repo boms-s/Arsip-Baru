@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRight, LockKeyhole, ShieldCheck } from "lucide-react";
 import PasswordInput from "@/components/password-input";
 
@@ -12,7 +11,6 @@ type AuthResponse = {
 };
 
 export default function LoginForm() {
-  const router = useRouter();
   const [setupRequired, setSetupRequired] = useState(false);
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -56,8 +54,12 @@ export default function LoginForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const result = (await response.json()) as AuthResponse;
-      if (!response.ok) throw new Error(result.error || "Autentikasi gagal.");
+      const result = (await response.json().catch(() => null)) as AuthResponse | null;
+      if (!response.ok) {
+        throw new Error(
+          result?.error || `Autentikasi gagal (HTTP ${response.status}).`,
+        );
+      }
       const requestedPath = new URLSearchParams(window.location.search).get("next");
       let target: URL;
       try {
@@ -69,8 +71,7 @@ export default function LoginForm() {
         target.origin === window.location.origin
           ? `${target.pathname}${target.search}${target.hash}`
           : "/";
-      router.replace(safePath);
-      router.refresh();
+      window.location.assign(safePath);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Autentikasi gagal.");
     } finally {

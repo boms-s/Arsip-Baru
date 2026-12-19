@@ -82,13 +82,12 @@ export async function POST(request: NextRequest) {
     identical = diff.identical;
     conflicts = diff.conflicts;
     for (let offset = 0; offset < diff.inserted.length; offset += INSERT_CHUNK_SIZE) {
+      const chunk = diff.inserted.slice(offset, offset + INSERT_CHUNK_SIZE);
       const inserted = await insertArsipRecordsChunk(
-        diff.inserted.slice(offset, offset + INSERT_CHUNK_SIZE),
+        chunk,
       );
       added += inserted.length;
-      conflicts +=
-        diff.inserted.slice(offset, offset + INSERT_CHUNK_SIZE).length -
-        inserted.length;
+      identical += chunk.length - inserted.length;
     }
 
     batch = {

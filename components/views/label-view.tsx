@@ -7,33 +7,25 @@ import {
   categoryLabel,
   formatBendel,
   type ArchiveItem,
+  type RecordSearch,
 } from "@/components/arsip-types";
 import { compareBendelAscending } from "@/lib/bendel";
 
 export default function LabelView({
   records,
   initialRecord,
+  onSearchRecords,
   onNotify,
 }: {
   records: ArchiveItem[];
   initialRecord: ArchiveItem | null;
+  onSearchRecords: RecordSearch;
   onNotify: (message: string) => void;
 }) {
-  const [selectedId, setSelectedId] = useState(
-    initialRecord ? String(initialRecord.noBendel) : "",
-  );
+  const [selected, setSelected] = useState<ArchiveItem | null>(initialRecord);
   const sortedRecords = useMemo(
     () => [...records].sort(compareBendelAscending),
     [records],
-  );
-  const selected = useMemo(
-    () =>
-      selectedId
-        ? sortedRecords.find(
-            (record) => String(record.noBendel) === selectedId,
-          ) ?? null
-        : null,
-    [selectedId, sortedRecords],
   );
 
   function printLabel() {
@@ -64,7 +56,8 @@ export default function LabelView({
             inputId="label-employee-search"
             records={sortedRecords}
             selected={selected}
-            onSelect={(record) => setSelectedId(String(record.noBendel))}
+            onSelect={setSelected}
+            onSearch={onSearchRecords}
           />
           <p className="mt-3 text-xs leading-relaxed text-slate-500">
             Nomor bendel otomatis disesuaikan dengan data arsip pegawai.

@@ -32,11 +32,12 @@ import {
   normalizeArsipRecord,
   type ArchiveItem,
   type ArsipApiResponse,
+  type RecordSearch,
   type ViewId,
 } from "@/components/arsip-types";
-import type { ArsipRecord } from "@/lib/arsip";
+import type { ArsipRecord, ArsipStats } from "@/lib/arsip";
 
-const API_PAGE_SIZE = 5000;
+const API_PAGE_SIZE = 100;
 const RECORDS_CACHE_TTL_MS = 15_000;
 
 const navigation: Array<{
@@ -65,6 +66,17 @@ function normalizeRecords(records: ArsipRecord[]): ArchiveItem[] {
   return records.map(normalizeArsipRecord);
 }
 
+const EMPTY_STATS: ArsipStats = {
+  total: 0,
+  pns: 0,
+  pppk: 0,
+  pppkPenuhWaktu: 0,
+  pppkParuhWaktu: 0,
+  lengkap: 0,
+  tanpaNip: 0,
+  perluCek: 0,
+};
+
 export default function DashboardShell() {
   const router = useRouter();
   const [view, setView] = useState<ViewId>("dashboard");
@@ -72,19 +84,28 @@ export default function DashboardShell() {
     "manual",
   );
   const [records, setRecords] = useState<ArchiveItem[]>([]);
+  const [stats, setStats] = useState<ArsipStats>(EMPTY_STATS);
   const [updatedAt, setUpdatedAt] = useState("");
   const [loading, setLoading] = useState(true);
   const [selectedBendel, setSelectedBendel] = useState<number | null>(null);
+  const [selectedItem, setSelectedItem] = useState<ArchiveItem | null>(null);
   const [toast, setToast] = useState("");
   const [dateLabel, setDateLabel] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeUser, setActiveUser] = useState<ActiveUser | null>(null);
   const contentColumn = useRef<HTMLDivElement>(null);
-  const recordsCache = useRef<{
-    records: ArchiveItem[];
-    updatedAt: string;
-    expiresAt: number;
-  } | null>(null);
+  const recordsCache = useRef(new Map<
+    string,
+    {
+      result: {
+        records: ArchiveItem[];
+        totalFiltered: number;
+        totalPages: number;
+        stats?: ArsipStats;
+      };
+      expiresAt: number;
+    }
+  >());
   const visibleNavigation = navigation.filter(
     (item) =>
       !["adminData", "accounts", "audit"].includes(item.id) ||
@@ -92,6 +113,7 @@ export default function DashboardShell() {
   );
 
   const selectedRecord =
+    selectedItem ??
     records.find((record) => record.noBendel === selectedBendel) ??
     records[0] ??
     null;
@@ -100,53 +122,74 @@ export default function DashboardShell() {
     setToast(message);
   }, []);
 
-  const refreshRecords = useCallback(async (force = false) => {
-    const cached = recordsCache.current;
-    if (!force && cached && cached.expiresAt > Date.now()) {
-      setRecords(cached.records);
-      setSelectedBendel((current) =>
-        current && cached.records.some((record) => record.noBendel === current)
-          ? current
-          : cached.records[0]?.noBendel ?? null,
-      );
-      setUpdatedAt(cached.updatedAt);
-      return;
-    }
+  const searchRecords = useCallback<RecordSearch>(
+    async (query, category, page, limit, signal) => {
+      const cacheKey = JSON.stringify([query.trim(), category, page, limit]);
+      const cached = recordsCache.current.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) return cached.result;
 
-    const allRecords: ArsipRecord[] = [];
-    let currentPage = 1;
-    let totalPages = 1;
-    let responseUpdatedAt = "";
-    do {
       const params = new URLSearchParams({
-        page: String(currentPage),
-        limit: String(API_PAGE_SIZE),
-        kategori: "ALL",
+        page: String(page),
+        limit: String(limit),
+        q: query.trim(),
+        kategori:
+          category === "PENUH_WAKTU" || category === "PARUH_WAKTU"
+            ? "PPPK"
+            : category,
         status: "ALL",
       });
-      const response = await fetch(`/api/arsip?${params}`, { cache: "no-store" });
+      if (category === "PENUH_WAKTU" || category === "PARUH_WAKTU") {
+        params.set("pppkType", category);
+      }
+      const response = await fetch(`/api/arsip?${params}`, {
+        cache: "no-store",
+        signal,
+      });
       const data = (await response.json()) as ArsipApiResponse;
       if (!response.ok) throw new Error(data.error || "Gagal memuat data arsip.");
-      allRecords.push(...(Array.isArray(data.items) ? data.items : []));
-      totalPages = Math.max(1, data.pagination?.totalPages ?? 1);
-      responseUpdatedAt = data.updatedAt ?? "";
-      currentPage++;
-    } while (currentPage <= totalPages);
-
-    const normalized = normalizeRecords(allRecords);
-    recordsCache.current = {
-      records: normalized,
-      updatedAt: responseUpdatedAt,
-      expiresAt: Date.now() + RECORDS_CACHE_TTL_MS,
-    };
-    setRecords(normalized);
-    setSelectedBendel((current) =>
-      current && normalized.some((record) => record.noBendel === current)
-        ? current
-        : normalized[0]?.noBendel ?? null,
-    );
-    setUpdatedAt(responseUpdatedAt);
-  }, []);
+      const result = {
+        records: normalizeRecords(Array.isArray(data.items) ? data.items : []),
+        totalFiltered: data.pagination?.totalFiltered ?? 0,
+        totalPages: data.pagination?.totalPages ?? 0,
+        stats: data.stats,
+      };
+      recordsCache.current.set(cacheKey, {
+        result,
+        expiresAt: Date.now() + RECORDS_CACHE_TTL_MS,
+      });
+      return result;
+    },
+    [],
+  );
+  const refreshRecords = useCallback(
+    async (force = false, signal?: AbortSignal) => {
+      if (force) recordsCache.current.clear();
+      const result = await searchRecords(
+        "",
+        "ALL",
+        1,
+        API_PAGE_SIZE,
+        signal ?? new AbortController().signal,
+      );
+      setRecords(result.records);
+      if (result.stats) setStats(result.stats);
+      setSelectedBendel((current) =>
+        current && result.records.some((record) => record.noBendel === current)
+          ? current
+          : result.records[0]?.noBendel ?? null,
+      );
+      setSelectedItem((current) =>
+        current &&
+        result.records.some(
+          (record) => record.noBendel === current.noBendel,
+        )
+          ? current
+          : result.records[0] ?? null,
+      );
+      setUpdatedAt(new Date().toISOString());
+    },
+    [searchRecords],
+  );
   const refreshWithNotice = useCallback(async () => {
     try {
       await refreshRecords(true);
@@ -198,14 +241,16 @@ export default function DashboardShell() {
     async function loadRecords() {
       setLoading(true);
       try {
-        await refreshRecords();
+        await refreshRecords(false, controller.signal);
       } catch (cause) {
         if (cause instanceof DOMException && cause.name === "AbortError") {
           return;
         }
         console.error("Gagal memuat data arsip.", cause);
         setRecords([]);
+        setStats(EMPTY_STATS);
         setSelectedBendel(null);
+        setSelectedItem(null);
         setUpdatedAt("");
       } finally {
         if (!controller.signal.aborted) setLoading(false);
@@ -392,11 +437,16 @@ export default function DashboardShell() {
             ) : view === "dashboard" || view === "detail" ? (
               <DashboardView
                 records={records}
+                stats={stats}
                 updatedAt={updatedAt}
                 mode={view}
                 selectedRecord={selectedRecord}
                 isAdmin={activeUser?.role === "ADMIN_UTAMA"}
-                onSelect={(record) => setSelectedBendel(record.noBendel)}
+                onSelect={(record) => {
+                  setSelectedBendel(record.noBendel);
+                  setSelectedItem(record);
+                }}
+                onSearchRecords={searchRecords}
                 onNavigate={navigate}
                 onNotify={notify}
               />
@@ -419,6 +469,7 @@ export default function DashboardShell() {
               <LabelView
                 records={records}
                 initialRecord={selectedRecord}
+                onSearchRecords={searchRecords}
                 onNotify={notify}
               />
             ) : view === "export" ? (

@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readSessionToken, SESSION_COOKIE } from "@/lib/session";
-import { getUserById } from "@/lib/users";
 
 export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === "/login") {
@@ -8,7 +7,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const session = readSessionToken(request.cookies.get(SESSION_COOKIE)?.value);
-  if (!session || !(await getUserById(session.userId))) {
+  if (!session) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", request.nextUrl.pathname);
     return NextResponse.redirect(loginUrl);

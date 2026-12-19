@@ -13,6 +13,7 @@ import {
 } from "@/lib/arsip";
 
 const VALID_KATEGORI = new Set(["ALL", "PNS", "PPPK"]);
+const VALID_PPPK_TYPE = new Set(["PENUH_WAKTU", "PARUH_WAKTU"]);
 const VALID_STATUS = new Set(["ALL", "lengkap", "tanpa_nip", "perlu_cek"]);
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 6;
@@ -42,6 +43,7 @@ export async function GET(request: NextRequest) {
       .trim()
       .toUpperCase();
     const rawStatus = (searchParams.get("status") ?? "ALL").trim();
+    const rawPppkType = (searchParams.get("pppkType") ?? "").trim().toUpperCase();
     const page = parsePositiveInt(searchParams.get("page"), DEFAULT_PAGE);
     const limit = Math.min(
       parsePositiveInt(searchParams.get("limit"), DEFAULT_LIMIT),
@@ -59,6 +61,9 @@ export async function GET(request: NextRequest) {
       queryArsipRecords({
         query: searchParams.get("q") ?? "",
         kategori,
+        pppkType: VALID_PPPK_TYPE.has(rawPppkType)
+          ? (rawPppkType as "PENUH_WAKTU" | "PARUH_WAKTU")
+          : undefined,
         status,
         page,
         limit,

@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
-import { formatBendel, type ArchiveItem } from "@/components/arsip-types";
+import {
+  formatBendel,
+  type ArchiveItem,
+  type RecordSearch,
+} from "@/components/arsip-types";
 
 const MAX_SUGGESTIONS = 15;
-const SEARCH_DEBOUNCE_MS = 140;
+const SEARCH_DEBOUNCE_MS = 300;
 
 function optionLabel(record: ArchiveItem): string {
   return `${record.nama || "Nama belum tersedia"} — ${formatBendel(record.noBendel)}`;
@@ -16,51 +20,66 @@ export default function RecordCombobox({
   records,
   selected,
   onSelect,
+  onSearch,
 }: {
   inputId: string;
   records: ArchiveItem[];
   selected: ArchiveItem | null;
   onSelect: (record: ArchiveItem) => void;
+  onSearch: RecordSearch;
 }) {
   const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState(query);
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [suggestions, setSuggestions] = useState(records.slice(0, MAX_SUGGESTIONS));
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const listId = `${inputId}-suggestions`;
   const selectedLabel = selected ? optionLabel(selected) : "";
+  const displayedSuggestions = editing
+    ? suggestions
+    : records.slice(0, MAX_SUGGESTIONS);
 
   useEffect(() => {
-    const timer = window.setTimeout(
-      () => setDebouncedQuery(query),
-      SEARCH_DEBOUNCE_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [query]);
+    if (!editing) {
+      return;
+    }
 
-  const suggestions = useMemo(() => {
-    const needle = debouncedQuery.trim().toLocaleLowerCase("id-ID");
-    const matches = needle
-      ? records.filter((record) =>
-          [
-            record.nama,
-            record.nip,
-            String(record.noBendel),
-            formatBendel(record.noBendel),
-          ]
-            .join(" ")
-            .toLocaleLowerCase("id-ID")
-            .includes(needle),
-        )
-      : records;
-    return matches.slice(0, MAX_SUGGESTIONS);
-  }, [debouncedQuery, records]);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      setSearchError("");
+      void onSearch(query, "ALL", 1, MAX_SUGGESTIONS, controller.signal)
+        .then((result) => {
+          if (!controller.signal.aborted) {
+            setSuggestions(result.records.slice(0, MAX_SUGGESTIONS));
+          }
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          console.error("Gagal mencari pegawai untuk label.", error);
+          setSuggestions([]);
+          setSearchError(
+            error instanceof Error ? error.message : "Pencarian gagal.",
+          );
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSearching(false);
+        });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [editing, onSearch, query]);
 
   function chooseRecord(record: ArchiveItem) {
     setQuery(optionLabel(record));
     setEditing(false);
     setOpen(false);
     setActiveIndex(-1);
+    setSearching(false);
     onSelect(record);
   }
 
@@ -69,6 +88,7 @@ export default function RecordCombobox({
       setOpen(false);
       setActiveIndex(-1);
       setEditing(false);
+      setSearching(false);
       setQuery(selectedLabel);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -105,7 +125,7 @@ export default function RecordCombobox({
         aria-controls={listId}
         aria-activedescendant={
           open && activeIndex >= 0
-            ? `${inputId}-option-${suggestions[activeIndex]?.noBendel}`
+            ? `${inputId}-option-${displayedSuggestions[activeIndex]?.noBendel}`
             : undefined
         }
         placeholder={
@@ -113,22 +133,26 @@ export default function RecordCombobox({
             ? "Belum ada data arsip"
             : "Cari nama, NIP, atau No. Bendel..."
         }
-        onFocus={(event) => {
-          setQuery(selectedLabel);
+        onFocus={() => {
+          setQuery("");
           setEditing(true);
           setOpen(true);
-          event.currentTarget.select();
+          setSearching(false);
+          setSearchError("");
         }}
         onBlur={() => {
           setOpen(false);
           setActiveIndex(-1);
           setEditing(false);
+          setSearching(false);
           setQuery(selectedLabel);
         }}
         onChange={(event) => {
           setQuery(event.target.value);
           setEditing(true);
           setOpen(true);
+          setSearching(false);
+          setSearchError("");
           setActiveIndex(-1);
         }}
         onKeyDown={handleKeyDown}
@@ -140,8 +164,10 @@ export default function RecordCombobox({
           role="listbox"
           className="absolute z-30 mt-1 max-h-80 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
         >
-          {suggestions.length > 0 ? (
-            suggestions.map((record, index) => {
+          {searching && displayedSuggestions.length === 0 ? (
+            <li className="px-3 py-3 text-sm text-slate-500">Mencari pegawai...</li>
+          ) : displayedSuggestions.length > 0 ? (
+            displayedSuggestions.map((record, index) => {
               const isSelected = selected?.noBendel === record.noBendel;
               const isActive = activeIndex === index;
               return (
@@ -172,7 +198,7 @@ export default function RecordCombobox({
             })
           ) : (
             <li className="px-3 py-3 text-sm text-slate-500">
-              Tidak ada pegawai yang cocok.
+              {searchError || "Tidak ada pegawai yang cocok."}
             </li>
           )}
         </ul>

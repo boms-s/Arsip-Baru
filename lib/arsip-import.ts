@@ -284,27 +284,6 @@ async function convertLegacyWorkbook(buffer: Buffer): Promise<Buffer> {
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
-function identityKey(record: ArsipRecord): string {
-  return record.nip.trim()
-    ? `nip:${record.nip.trim()}`
-    : `bendel:${record.noBendel}`;
-}
-
-function identicalRecords(left: ArsipRecord, right: ArsipRecord): boolean {
-  return (
-    left.noBendel === right.noBendel &&
-    left.nama.trim().toLocaleLowerCase("id-ID") ===
-      right.nama.trim().toLocaleLowerCase("id-ID") &&
-    left.nip.trim() === right.nip.trim() &&
-    left.kategori === right.kategori &&
-    (left.pppkType ?? null) === (right.pppkType ?? null) &&
-    left.statusData === right.statusData &&
-    left.catatan === right.catatan &&
-    (left.rak ?? "") === (right.rak ?? "") &&
-    (left.kotak ?? "") === (right.kotak ?? "")
-  );
-}
-
 export function applySmartDiff(
   existing: ArsipRecord[],
   imported: ArsipRecord[],
@@ -315,34 +294,41 @@ export function applySmartDiff(
   identical: number;
   conflicts: number;
 } {
-  const byIdentity = new Map<string, ArsipRecord>();
   const occupiedBendels = new Map<number, ArsipRecord>();
+  const existingNipCounts = new Map<string, number>();
   for (const record of existing) {
-    byIdentity.set(identityKey(record), record);
     occupiedBendels.set(record.noBendel, record);
+    const nip = record.nip.trim();
+    if (nip) existingNipCounts.set(nip, (existingNipCounts.get(nip) ?? 0) + 1);
+  }
+
+  const importedNipCounts = new Map<string, number>();
+  for (const record of imported) {
+    const nip = record.nip.trim();
+    if (nip) importedNipCounts.set(nip, (importedNipCounts.get(nip) ?? 0) + 1);
   }
 
   let added = 0;
   let identical = 0;
-  let conflicts = 0;
+  const conflicts = 0;
   const inserted: ArsipRecord[] = [];
 
   for (const record of imported) {
-    const matched = byIdentity.get(identityKey(record));
-    if (matched) {
-      if (identicalRecords(matched, record)) identical++;
-      else conflicts++;
+    if (occupiedBendels.has(record.noBendel)) {
+      identical++;
       continue;
     }
-    const bendelOwner = occupiedBendels.get(record.noBendel);
-    if (bendelOwner) {
-      if (identicalRecords(bendelOwner, record)) identical++;
-      else conflicts++;
-      continue;
-    }
-    const withId = { ...record, id: record.noBendel };
+    const nip = record.nip.trim();
+    const withId = {
+      ...record,
+      id: record.noBendel,
+      duplikatNip:
+        record.duplikatNip ||
+        (Boolean(nip) &&
+          ((existingNipCounts.get(nip) ?? 0) > 0 ||
+            (importedNipCounts.get(nip) ?? 0) > 1)),
+    };
     inserted.push(withId);
-    byIdentity.set(identityKey(withId), withId);
     occupiedBendels.set(withId.noBendel, withId);
     added++;
   }

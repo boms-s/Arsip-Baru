@@ -9,6 +9,9 @@ const SECRET_PATH = path.join(process.cwd(), "data", "session.key");
 
 interface SessionPayload {
   userId: string;
+  username: string;
+  displayName: string;
+  role: "ADMIN_UTAMA" | "USER";
   jti: string;
   exp: number;
 }
@@ -36,10 +39,18 @@ function sign(value: string): string {
   return createHmac("sha256", getSecret()).update(value).digest("base64url");
 }
 
-export function createSessionToken(userId: string): string {
+export function createSessionToken(user: {
+  id: string;
+  username: string;
+  displayName: string;
+  role: "ADMIN_UTAMA" | "USER";
+}): string {
   const payload = Buffer.from(
     JSON.stringify({
-      userId,
+      userId: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role,
       jti: randomUUID(),
       exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
     } satisfies SessionPayload),
@@ -68,6 +79,9 @@ export function readSessionToken(token: string | undefined): SessionPayload | nu
   }
   if (
     typeof session.userId !== "string" ||
+    typeof session.username !== "string" ||
+    typeof session.displayName !== "string" ||
+    (session.role !== "ADMIN_UTAMA" && session.role !== "USER") ||
     typeof session.jti !== "string" ||
     typeof session.exp !== "number" ||
     session.exp <= Math.floor(Date.now() / 1000)

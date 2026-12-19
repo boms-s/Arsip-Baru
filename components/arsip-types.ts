@@ -1,4 +1,4 @@
-import type { ArsipRecord } from "@/lib/arsip";
+import type { ArsipRecord, ArsipStats } from "@/lib/arsip";
 
 export type PppkType = "PENUH_WAKTU" | "PARUH_WAKTU" | null;
 export type CategoryFilter = "ALL" | "PNS" | "PENUH_WAKTU" | "PARUH_WAKTU";
@@ -21,8 +21,24 @@ export interface ArsipApiResponse {
     totalPages: number;
   };
   items: ArsipRecord[];
+  stats: ArsipStats;
   error?: string;
 }
+
+export interface RecordSearchResult {
+  records: ArchiveItem[];
+  totalFiltered: number;
+  totalPages: number;
+  stats?: ArsipStats;
+}
+
+export type RecordSearch = (
+  query: string,
+  category: CategoryFilter,
+  page: number,
+  limit: number,
+  signal: AbortSignal,
+) => Promise<RecordSearchResult>;
 
 export type ArsipRecordWithOptionalFields = Omit<
   ArsipRecord,
