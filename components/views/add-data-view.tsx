@@ -27,13 +27,15 @@ interface ApiResult {
 }
 
 export default function AddDataView({
+  initialTab = "manual",
   onNotify,
   onSaved,
 }: {
+  initialTab?: AddTab;
   onNotify: (message: string) => void;
   onSaved: () => void;
 }) {
-  const [tab, setTab] = useState<AddTab>("manual");
+  const [tab, setTab] = useState<AddTab>(initialTab);
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -101,8 +103,6 @@ export default function AddDataView({
           nama: form.get("nama"),
           nip: form.get("nip"),
           kategori: form.get("kategori"),
-          rak: form.get("rak"),
-          kotak: form.get("kotak"),
           bendel: form.get("bendel"),
           catatan: form.get("catatan"),
         }),
@@ -250,12 +250,6 @@ export default function AddDataView({
                 <option value="PPPK_PARUH">PPPK Paruh Waktu</option>
                 <option value="LAINNYA">Lainnya</option>
               </select>
-            </FormField>
-            <FormField label="No. Rak">
-              <input name="rak" placeholder="Nomor rak" className={inputClass} />
-            </FormField>
-            <FormField label="No. Kotak">
-              <input name="kotak" placeholder="Nomor kotak" className={inputClass} />
             </FormField>
             <FormField label="No. Bendel">
               <input

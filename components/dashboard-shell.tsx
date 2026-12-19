@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   CalendarDays,
   Download,
+  FileSpreadsheet,
   FilePlus2,
   KeyRound,
   LayoutDashboard,
@@ -20,7 +21,6 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Avatar } from "@/components/dashboard-ui";
 import DashboardView from "@/components/views/dashboard-view";
 import AddDataView from "@/components/views/add-data-view";
 import ExportView from "@/components/views/export-view";
@@ -37,6 +37,7 @@ import {
 import type { ArsipRecord } from "@/lib/arsip";
 
 const API_PAGE_SIZE = 5000;
+const RECORDS_CACHE_TTL_MS = 15_000;
 
 const navigation: Array<{
   id: ViewId;
@@ -46,7 +47,7 @@ const navigation: Array<{
   { id: "dashboard", label: "Beranda / Dashboard", icon: LayoutDashboard },
   { id: "detail", label: "Detail Pegawai & Locator", icon: UserRound },
   { id: "manage", label: "Kelola Data", icon: FilePlus2 },
-  { id: "labels", label: "Cetak Label SK", icon: Printer },
+  { id: "labels", label: "Cetak Label SIK", icon: Printer },
   { id: "export", label: "Ekspor Data (.xlsx)", icon: Download },
   { id: "adminData", label: "Perbaikan Data", icon: ShieldCheck },
   { id: "accounts", label: "Kelola Akun", icon: KeyRound },
@@ -67,6 +68,9 @@ function normalizeRecords(records: ArsipRecord[]): ArchiveItem[] {
 export default function DashboardShell() {
   const router = useRouter();
   const [view, setView] = useState<ViewId>("dashboard");
+  const [manageInitialTab, setManageInitialTab] = useState<"excel" | "manual">(
+    "manual",
+  );
   const [records, setRecords] = useState<ArchiveItem[]>([]);
   const [updatedAt, setUpdatedAt] = useState("");
   const [loading, setLoading] = useState(true);
@@ -76,6 +80,11 @@ export default function DashboardShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeUser, setActiveUser] = useState<ActiveUser | null>(null);
   const contentColumn = useRef<HTMLDivElement>(null);
+  const recordsCache = useRef<{
+    records: ArchiveItem[];
+    updatedAt: string;
+    expiresAt: number;
+  } | null>(null);
   const visibleNavigation = navigation.filter(
     (item) =>
       !["adminData", "accounts", "audit"].includes(item.id) ||
@@ -91,7 +100,19 @@ export default function DashboardShell() {
     setToast(message);
   }, []);
 
-  const refreshRecords = useCallback(async () => {
+  const refreshRecords = useCallback(async (force = false) => {
+    const cached = recordsCache.current;
+    if (!force && cached && cached.expiresAt > Date.now()) {
+      setRecords(cached.records);
+      setSelectedBendel((current) =>
+        current && cached.records.some((record) => record.noBendel === current)
+          ? current
+          : cached.records[0]?.noBendel ?? null,
+      );
+      setUpdatedAt(cached.updatedAt);
+      return;
+    }
+
     const allRecords: ArsipRecord[] = [];
     let currentPage = 1;
     let totalPages = 1;
@@ -113,6 +134,11 @@ export default function DashboardShell() {
     } while (currentPage <= totalPages);
 
     const normalized = normalizeRecords(allRecords);
+    recordsCache.current = {
+      records: normalized,
+      updatedAt: responseUpdatedAt,
+      expiresAt: Date.now() + RECORDS_CACHE_TTL_MS,
+    };
     setRecords(normalized);
     setSelectedBendel((current) =>
       current && normalized.some((record) => record.noBendel === current)
@@ -123,7 +149,7 @@ export default function DashboardShell() {
   }, []);
   const refreshWithNotice = useCallback(async () => {
     try {
-      await refreshRecords();
+      await refreshRecords(true);
     } catch (error) {
       console.error("Gagal memperbarui data arsip.", error);
       notify(error instanceof Error ? error.message : "Gagal memperbarui data arsip.");
@@ -192,6 +218,14 @@ export default function DashboardShell() {
 
   function navigate(nextView: ViewId) {
     setView(nextView);
+    if (nextView === "manage") setManageInitialTab("manual");
+    setMobileMenuOpen(false);
+    contentColumn.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function navigateToImport() {
+    setManageInitialTab("excel");
+    setView("manage");
     setMobileMenuOpen(false);
     contentColumn.current?.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -334,24 +368,14 @@ export default function DashboardShell() {
                 <CalendarDays className="h-4 w-4 shrink-0 text-[#C8A24A]" />
                 <span>{dateLabel || "Tanggal"}</span>
               </div>
-              <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#0B2545]/70 px-3 py-1.5 backdrop-blur-md">
-                <Avatar name={userName} size="sm" />
-                <div>
-                  <p className="text-[10px] font-bold text-white">{userName}</p>
-                  <p className="text-[9px] text-blue-100/75">{userRoleLabel}</p>
-                </div>
-                <span className="rounded-full border border-[#C8A24A]/50 bg-[#C8A24A]/15 px-2 py-1 text-[9px] font-bold text-[#F0D68E]">
-                  {userRoleLabel}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void logout()}
-                  aria-label="Logout"
-                  className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white"
-                >
-                  <LogOut className="h-4 w-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={navigateToImport}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C8A24A] px-4 py-2 text-sm font-bold text-[#0B2545] shadow-sm transition hover:bg-[#D5B15F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                + Impor Excel
+              </button>
             </div>
           </div>
         </header>
@@ -378,6 +402,8 @@ export default function DashboardShell() {
               />
             ) : view === "manage" ? (
               <AddDataView
+                key={manageInitialTab}
+                initialTab={manageInitialTab}
                 onNotify={notify}
                 onSaved={() => void refreshWithNotice()}
               />

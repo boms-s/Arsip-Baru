@@ -2,11 +2,11 @@ import ExcelJS from "exceljs";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestUser } from "@/lib/auth";
 import { writeAuditEntry } from "@/lib/audit";
-import { getArsipData } from "@/lib/arsip";
+import { getArsipRecords } from "@/lib/arsip";
 import { compareBendelAscending } from "@/lib/bendel";
 
 export async function GET(request: NextRequest) {
-  const user = getRequestUser(request);
+  const user = await getRequestUser(request);
   if (!user) {
     return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
   }
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   if (!["ALL", "PNS", "PENUH_WAKTU", "PARUH_WAKTU"].includes(category)) {
     return NextResponse.json({ error: "Kategori ekspor tidak valid." }, { status: 400 });
   }
-  const records = getArsipData().records.filter((record) => {
+  const records = (await getArsipRecords()).filter((record) => {
     if (category === "ALL") return true;
     if (category === "PNS") return record.kategori === "PNS";
     return record.kategori === "PPPK" && record.pppkType === category;

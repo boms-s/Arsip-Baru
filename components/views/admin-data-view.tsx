@@ -49,8 +49,6 @@ export default function AdminDataView({
           nip: form.get("nip"),
           bendel: form.get("bendel"),
           kategori: form.get("kategori"),
-          rak: form.get("rak"),
-          kotak: form.get("kotak"),
           catatan: form.get("catatan"),
         }),
       });
@@ -162,7 +160,6 @@ export default function AdminDataView({
           <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
             <Field label="Nama Pegawai" name="nama" defaultValue={selected.nama} required />
             <Field label="NIP" name="nip" defaultValue={selected.nip} />
-            <Field label="No. Bendel" name="bendel" defaultValue={String(selected.noBendel)} required />
             <label className="text-sm font-semibold text-slate-700">
               Kategori
               <select name="kategori" defaultValue={selected.kategori === "PNS" ? "PNS" : selected.kategori === "PPPK" ? selected.pppkType === "PARUH_WAKTU" ? "PPPK_PARUH" : "PPPK_PENUH" : "LAINNYA"} className={fieldClass}>
@@ -172,8 +169,7 @@ export default function AdminDataView({
                 <option value="LAINNYA">Lainnya</option>
               </select>
             </label>
-            <Field label="No. Rak" name="rak" defaultValue={selected.rackLabel} />
-            <Field label="No. Kotak" name="kotak" defaultValue={selected.boxLabel} />
+            <Field label="No. Bendel" name="bendel" defaultValue={String(selected.noBendel)} required />
             <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
               Catatan
               <textarea name="catatan" defaultValue={selected.catatan} rows={2} className={`${fieldClass} h-auto py-3`} />

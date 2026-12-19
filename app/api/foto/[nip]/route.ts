@@ -17,7 +17,7 @@ export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ nip: string }> }
 ) {
-  if (!getRequestUser(_request)) {
+  if (!(await getRequestUser(_request))) {
     return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
   }
   const { nip } = await context.params;

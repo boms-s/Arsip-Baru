@@ -206,6 +206,44 @@ export default function DashboardView({
         }
       />
 
+      {!compact && (
+        <section
+          aria-label="Statistik arsip"
+          className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          {stats.map(({ label, value, note, icon: Icon, className }) => (
+            <Panel key={label} className="p-5">
+              <div className="flex items-start justify-between gap-2">
+                <p className="min-h-10 text-sm font-semibold leading-relaxed text-slate-600">
+                  {label}
+                </p>
+                <span className={`rounded-xl p-2 ${className}`}>
+                  <Icon className="h-4 w-4" />
+                </span>
+              </div>
+              <p
+                className={`mt-2 text-3xl font-bold tracking-tight sm:text-4xl ${
+                  label === "PPPK Paruh Waktu"
+                    ? "text-red-700"
+                    : "text-[#0B2545]"
+                }`}
+              >
+                {value}
+              </p>
+              <p
+                className={`mt-2 text-xs font-medium ${
+                  label === "PPPK Paruh Waktu"
+                    ? "text-rose-600"
+                    : "text-slate-600"
+                }`}
+              >
+                {note}
+              </p>
+            </Panel>
+          ))}
+        </section>
+      )}
+
       <Panel className="mb-5 p-4 sm:p-5">
         <label className="relative block">
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -274,44 +312,6 @@ export default function DashboardView({
           arsip.
         </p>
       </Panel>
-
-      {!compact && (
-        <section
-          aria-label="Statistik arsip"
-          className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-        >
-          {stats.map(({ label, value, note, icon: Icon, className }) => (
-            <Panel key={label} className="p-5">
-              <div className="flex items-start justify-between gap-2">
-                <p className="min-h-10 text-sm font-semibold leading-relaxed text-slate-600">
-                  {label}
-                </p>
-                <span className={`rounded-xl p-2 ${className}`}>
-                  <Icon className="h-4 w-4" />
-                </span>
-              </div>
-              <p
-                className={`mt-2 text-3xl font-bold tracking-tight sm:text-4xl ${
-                  label === "PPPK Paruh Waktu"
-                    ? "text-red-700"
-                    : "text-[#0B2545]"
-                }`}
-              >
-                {value}
-              </p>
-              <p
-                className={`mt-2 text-xs font-medium ${
-                  label === "PPPK Paruh Waktu"
-                    ? "text-rose-600"
-                    : "text-slate-600"
-                }`}
-              >
-                {note}
-              </p>
-            </Panel>
-          ))}
-        </section>
-      )}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.85fr)_minmax(310px,1fr)]">
         <Panel className="min-w-0 overflow-hidden">
@@ -683,7 +683,7 @@ function ProfileLocatorPanel({
             onClick={() => onNavigate("labels")}
           >
             <Printer className="h-3.5 w-3.5" />
-            Cetak Label SK
+            Cetak Label SIK
           </ActionButton>
           <ActionButton
             className="border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"

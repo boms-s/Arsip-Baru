@@ -5,15 +5,15 @@ import { writeAuditEntry } from "@/lib/audit";
 import { addUser, getPublicUser, getUsers, type UserRole } from "@/lib/users";
 
 export async function GET(request: NextRequest) {
-  const actor = getRequestUser(request);
+  const actor = await getRequestUser(request);
   if (actor?.role !== "ADMIN_UTAMA") {
     return NextResponse.json({ error: "Akses khusus ADMIN_UTAMA." }, { status: actor ? 403 : 401 });
   }
-  return NextResponse.json({ users: getUsers().map(getPublicUser) });
+  return NextResponse.json({ users: (await getUsers()).map(getPublicUser) });
 }
 
 export async function POST(request: NextRequest) {
-  const actor = getRequestUser(request);
+  const actor = await getRequestUser(request);
   if (actor?.role !== "ADMIN_UTAMA") {
     return NextResponse.json({ error: "Akses khusus ADMIN_UTAMA." }, { status: actor ? 403 : 401 });
   }

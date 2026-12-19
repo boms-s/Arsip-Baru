@@ -310,6 +310,7 @@ export function applySmartDiff(
   imported: ArsipRecord[],
 ): {
   records: ArsipRecord[];
+  inserted: ArsipRecord[];
   added: number;
   identical: number;
   conflicts: number;
@@ -348,6 +349,7 @@ export function applySmartDiff(
 
   return {
     records: [...existing, ...inserted].sort((a, b) => a.noBendel - b.noBendel),
+    inserted,
     added,
     identical,
     conflicts,

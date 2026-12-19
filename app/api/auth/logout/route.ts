@@ -4,7 +4,7 @@ import { writeAuditEntry } from "@/lib/audit";
 import { revokeSessionToken, SESSION_COOKIE } from "@/lib/session";
 
 export async function POST(request: NextRequest) {
-  const user = getRequestUser(request);
+  const user = await getRequestUser(request);
   await revokeSessionToken(request.cookies.get(SESSION_COOKIE)?.value);
   if (user) await writeAuditEntry(user.username, "logout", "Keluar dari aplikasi");
   const response = NextResponse.json({ success: true });

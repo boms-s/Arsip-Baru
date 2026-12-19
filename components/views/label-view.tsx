@@ -6,8 +6,6 @@ import RecordCombobox from "@/components/record-combobox";
 import {
   categoryLabel,
   formatBendel,
-  rackValue,
-  boxValue,
   type ArchiveItem,
 } from "@/components/arsip-types";
 import { compareBendelAscending } from "@/lib/bendel";
@@ -50,7 +48,7 @@ export default function LabelView({
     <div className="animate-content-enter">
       <PageHeading
         eyebrow="DOKUMEN FISIK"
-        title="Cetak Label SK"
+        title="Cetak Label SIK"
         description="Pilih pegawai untuk meninjau label sebelum dicetak."
       />
 
@@ -69,7 +67,7 @@ export default function LabelView({
             onSelect={(record) => setSelectedId(String(record.noBendel))}
           />
           <p className="mt-3 text-xs leading-relaxed text-slate-500">
-            Lokasi rak dan kotak ditampilkan jika tersedia pada data arsip.
+            Nomor bendel otomatis disesuaikan dengan data arsip pegawai.
           </p>
           <button
             type="button"
@@ -77,7 +75,7 @@ export default function LabelView({
             disabled={!selected}
             className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#C8A24A] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B48D36] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Cetak Label
+            Cetak Label SIK
           </button>
         </Panel>
 
@@ -88,7 +86,7 @@ export default function LabelView({
                 Print Preview
               </p>
               <h2 className="mt-1 font-bold text-[#0B2545]">
-                Label arsip kepegawaian
+                Label SIK
               </h2>
             </div>
           </div>
@@ -104,12 +102,12 @@ export default function LabelView({
                   </h3>
                 </div>
                 <span className="rounded-lg bg-[#0B2545] px-3 py-2 text-sm font-bold text-white">
-                  SIAP 2027
+                  ARSIP SIK
                 </span>
               </div>
               <div className="py-5 text-center">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-                  Surat Keputusan Pegawai
+                  Arsip SIK Pegawai
                 </p>
                 <p className="mt-2 text-xl font-bold text-[#0B2545]">
                   {selected.nama || "Nama belum tersedia"}
@@ -121,13 +119,13 @@ export default function LabelView({
                   {categoryLabel(selected)}
                 </span>
               </div>
-              <div className="grid grid-cols-3 divide-x divide-[#E8D9B3] rounded-xl border border-[#E8D9B3] bg-[#FCF9F1] py-3 text-center">
-                <LabelField label="RAK" value={rackValue(selected)} />
-                <LabelField label="KOTAK" value={boxValue(selected)} />
-                <LabelField
-                  label="BENDEL"
-                  value={formatBendel(selected.noBendel)}
-                />
+              <div className="w-full rounded-xl border border-[#E8D9B3] bg-[#FCF9F1] p-5 text-center">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#806321]">
+                  No. Bendel
+                </p>
+                <p className="mt-1 break-words font-mono text-xl font-bold text-[#0B2545] sm:text-2xl">
+                  {formatBendel(selected.noBendel)}
+                </p>
               </div>
             </article>
           ) : (
@@ -139,19 +137,6 @@ export default function LabelView({
           )}
         </Panel>
       </div>
-    </div>
-  );
-}
-
-function LabelField({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 px-1.5">
-      <p className="text-[9px] font-bold tracking-wider text-[#806321]">
-        {label}
-      </p>
-      <p className="mt-1 truncate font-identity text-xs font-bold text-[#0B2545]">
-        {value}
-      </p>
     </div>
   );
 }
