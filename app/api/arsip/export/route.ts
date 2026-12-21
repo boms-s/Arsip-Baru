@@ -2,11 +2,11 @@ import ExcelJS from "exceljs";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestUser } from "@/lib/auth";
 import { writeAuditEntry } from "@/lib/audit";
-import { getArsipRecords, type ArsipRecord } from "@/lib/arsip";
+import { getArsipRecords } from "@/lib/arsip";
 import { compareBendelAscending } from "@/lib/bendel";
 
 type ExportCategory = "PNS" | "PENUH_WAKTU" | "PARUH_WAKTU";
-type ExportColumnKey = "NO" | "NAMA" | "NIP" | "NO_BENDEL" | "KATEGORI" | "CATATAN";
+type ExportColumnKey = "NO" | "NAMA" | "NIP" | "NO_BENDEL";
 type ExportSortKey = "bendel_asc" | "bendel_desc" | "nama_asc" | "nama_desc";
 
 const VALID_CATEGORIES = new Set<string>([
@@ -21,8 +21,6 @@ const VALID_COLUMNS = new Set<ExportColumnKey>([
   "NAMA",
   "NIP",
   "NO_BENDEL",
-  "KATEGORI",
-  "CATATAN",
 ]);
 
 const VALID_SORTS = new Set<ExportSortKey>([
@@ -40,21 +38,10 @@ const COLUMN_DEFS: Record<
   NAMA: { header: "NAMA PEGAWAI", key: "nama", width: 36 },
   NIP: { header: "NIP", key: "nip", width: 22 },
   NO_BENDEL: { header: "NO. BENDEL", key: "noBendel", width: 16 },
-  KATEGORI: { header: "KATEGORI", key: "kategori", width: 22 },
-  CATATAN: { header: "CATATAN", key: "catatan", width: 44 },
 };
 
 function formatBendelCode(noBendel: number): string {
   return `BENDEL-${String(noBendel).padStart(4, "0")}`;
-}
-
-function formatCategoryLabel(record: ArsipRecord): string {
-  if (record.kategori === "PPPK" && record.pppkType) {
-    return record.pppkType === "PARUH_WAKTU"
-      ? "PPPK Paruh Waktu"
-      : "PPPK Penuh Waktu";
-  }
-  return record.kategori;
 }
 
 function formatCompactDate(date: Date): string {
@@ -124,8 +111,6 @@ export async function GET(request: NextRequest) {
     "NAMA",
     "NIP",
     "NO_BENDEL",
-    "KATEGORI",
-    "CATATAN",
   ];
   if (rawColumnsParam) {
     const parsedCols = rawColumnsParam
@@ -174,11 +159,6 @@ export async function GET(request: NextRequest) {
       { header: "Nama Pegawai", key: "nama", width: 36 },
       { header: "NIP", key: "nip", width: 22 },
       { header: "No. Bendel", key: "noBendel", width: 16 },
-      { header: "Kategori", key: "kategori", width: 24 },
-      { header: "No. Rak", key: "rak", width: 14 },
-      { header: "No. Kotak", key: "kotak", width: 14 },
-      { header: "Status Data", key: "statusData", width: 18 },
-      { header: "Catatan", key: "catatan", width: 44 },
     ];
   }
 
@@ -198,11 +178,6 @@ export async function GET(request: NextRequest) {
       nama: record.nama,
       nip: record.nip || "-",
       noBendel: formatBendelCode(record.noBendel),
-      kategori: formatCategoryLabel(record),
-      rak: record.rak ?? "",
-      kotak: record.kotak ?? "",
-      statusData: record.statusData,
-      catatan: record.catatan ?? "",
     };
 
     const row = sheet.addRow(rowData);

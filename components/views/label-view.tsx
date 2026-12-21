@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Printer } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import RecordCombobox from "@/components/label/record-combobox";
 import { LabelSIK } from "@/components/label/label-sik";
 import type { ArchiveItem, RecordSearch } from "@/components/arsip-types";
-import { compareBendelAscending } from "@/lib/bendel";
 
 export default function LabelView({
   records,
@@ -23,10 +22,6 @@ export default function LabelView({
 }) {
   const [selected, setSelected] = useState<ArchiveItem | null>(
     initialRecord ?? records[0] ?? null,
-  );
-  const sortedRecords = useMemo(
-    () => [...records].sort(compareBendelAscending),
-    [records],
   );
 
   function printLabel() {
@@ -59,7 +54,6 @@ export default function LabelView({
           </label>
           <RecordCombobox
             inputId="label-employee-search"
-            records={sortedRecords}
             selected={selected}
             onSelect={setSelected}
             onSearch={onSearchRecords}

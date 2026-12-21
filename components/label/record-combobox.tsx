@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import {
   formatBendel,
+  formatNumber,
   type ArchiveItem,
   type RecordSearch,
 } from "@/components/arsip-types";
 
-const MAX_SUGGESTIONS = 15;
+const PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 300;
 
 function optionLabel(record: ArchiveItem): string {
@@ -17,13 +18,11 @@ function optionLabel(record: ArchiveItem): string {
 
 export default function RecordCombobox({
   inputId,
-  records,
   selected,
   onSelect,
   onSearch,
 }: {
   inputId: string;
-  records: ArchiveItem[];
   selected: ArchiveItem | null;
   onSelect: (record: ArchiveItem) => void;
   onSearch: RecordSearch;
@@ -32,16 +31,21 @@ export default function RecordCombobox({
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [suggestions, setSuggestions] = useState(
-    records.slice(0, MAX_SUGGESTIONS),
-  );
+  const [suggestions, setSuggestions] = useState<ArchiveItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalFiltered, setTotalFiltered] = useState(0);
   const [searching, setSearching] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const requestController = useRef<AbortController | null>(null);
   const listId = `${inputId}-suggestions`;
   const selectedLabel = selected ? optionLabel(selected) : "";
-  const displayedSuggestions = editing
-    ? suggestions
-    : records.slice(0, MAX_SUGGESTIONS);
+
+  function cancelActiveRequest() {
+    requestController.current?.abort();
+    requestController.current = null;
+  }
 
   useEffect(() => {
     if (!editing) {
@@ -49,66 +53,138 @@ export default function RecordCombobox({
     }
 
     const controller = new AbortController();
+    requestController.current?.abort();
+    requestController.current = controller;
+
     const timer = window.setTimeout(() => {
-      setSearching(true);
-      setSearchError("");
-      void onSearch(query, "ALL", 1, MAX_SUGGESTIONS, controller.signal)
+      void onSearch(query, "ALL", 1, PAGE_SIZE, controller.signal)
         .then((result) => {
           if (!controller.signal.aborted) {
-            setSuggestions(result.records.slice(0, MAX_SUGGESTIONS));
+            setSuggestions(result.records);
+            setPage(1);
+            setTotalPages(result.totalPages);
+            setTotalFiltered(result.totalFiltered);
           }
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
           console.error("Gagal mencari pegawai untuk label.", error);
           setSuggestions([]);
+          setTotalFiltered(0);
           setSearchError(
             error instanceof Error ? error.message : "Pencarian gagal.",
           );
         })
         .finally(() => {
-          if (!controller.signal.aborted) setSearching(false);
+          if (!controller.signal.aborted) {
+            setSearching(false);
+            if (requestController.current === controller) {
+              requestController.current = null;
+            }
+          }
         });
     }, SEARCH_DEBOUNCE_MS);
+
     return () => {
       window.clearTimeout(timer);
       controller.abort();
+      requestController.current?.abort();
+      requestController.current = null;
     };
   }, [editing, onSearch, query]);
 
+  async function loadMore() {
+    const nextPage = page + 1;
+    if (loadingMore || searching || nextPage > totalPages) return;
+
+    const controller = new AbortController();
+    requestController.current?.abort();
+    requestController.current = controller;
+    setLoadingMore(true);
+    setSearchError("");
+    try {
+      const result = await onSearch(
+        query,
+        "ALL",
+        nextPage,
+        PAGE_SIZE,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setSuggestions((current) => [...current, ...result.records]);
+      setPage(nextPage);
+      setTotalPages(result.totalPages);
+      setTotalFiltered(result.totalFiltered);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      console.error("Gagal memuat halaman pegawai berikutnya.", error);
+      setSearchError(
+        error instanceof Error
+          ? error.message
+          : "Gagal memuat data pegawai berikutnya.",
+      );
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoadingMore(false);
+        if (requestController.current === controller) {
+          requestController.current = null;
+        }
+      }
+    }
+  }
+
   function chooseRecord(record: ArchiveItem) {
+    cancelActiveRequest();
     setQuery(optionLabel(record));
     setEditing(false);
     setOpen(false);
     setActiveIndex(-1);
     setSearching(false);
+    setLoadingMore(false);
     onSelect(record);
   }
 
-  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+  function resetSearchState() {
+    setSuggestions([]);
+    setPage(1);
+    setTotalPages(0);
+    setTotalFiltered(0);
+    setSearching(true);
+    setLoadingMore(false);
+    setSearchError("");
+    setActiveIndex(-1);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
+      cancelActiveRequest();
       setOpen(false);
       setActiveIndex(-1);
       setEditing(false);
       setSearching(false);
+      setLoadingMore(false);
       setQuery(selectedLabel);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
       setOpen(true);
-      setActiveIndex((current) =>
-        Math.min(current + 1, displayedSuggestions.length - 1),
-      );
+      if (suggestions.length > 0) {
+        setActiveIndex((current) =>
+          Math.min(current + 1, suggestions.length - 1),
+        );
+      }
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIndex((current) => Math.max(current - 1, 0));
+      if (suggestions.length > 0) {
+        setActiveIndex((current) => Math.max(current - 1, 0));
+      }
     } else if (
       event.key === "Enter" &&
       open &&
       activeIndex >= 0 &&
-      displayedSuggestions[activeIndex]
+      suggestions[activeIndex]
     ) {
       event.preventDefault();
-      chooseRecord(displayedSuggestions[activeIndex]);
+      chooseRecord(suggestions[activeIndex]);
     }
   }
 
@@ -122,42 +198,36 @@ export default function RecordCombobox({
         type="text"
         role="combobox"
         value={editing ? query : selectedLabel}
-        disabled={records.length === 0}
         autoComplete="off"
         aria-autocomplete="list"
         aria-expanded={open}
         aria-controls={listId}
         aria-activedescendant={
           open && activeIndex >= 0
-            ? `${inputId}-option-${displayedSuggestions[activeIndex]?.noBendel}`
+            ? `${inputId}-option-${suggestions[activeIndex]?.noBendel}`
             : undefined
         }
-        placeholder={
-          records.length === 0
-            ? "Belum ada data arsip"
-            : "Ketik nama, NIP, atau No. Bendel..."
-        }
+        placeholder="Ketik nama, NIP, atau No. Bendel..."
         onFocus={() => {
           setQuery("");
           setEditing(true);
           setOpen(true);
-          setSearching(false);
-          setSearchError("");
+          resetSearchState();
         }}
         onBlur={() => {
+          cancelActiveRequest();
           setOpen(false);
           setActiveIndex(-1);
           setEditing(false);
           setSearching(false);
+          setLoadingMore(false);
           setQuery(selectedLabel);
         }}
         onChange={(event) => {
           setQuery(event.target.value);
           setEditing(true);
           setOpen(true);
-          setSearching(false);
-          setSearchError("");
-          setActiveIndex(-1);
+          resetSearchState();
         }}
         onKeyDown={handleKeyDown}
         className={`h-12 w-full rounded-xl border border-[#E5EAF2] bg-white pr-10 text-sm font-medium text-[#0B2447] outline-none transition duration-150 placeholder:font-normal placeholder:text-[#6B7A90]/80 focus:border-[#1D5FE0] focus:ring-4 focus:ring-[#1D5FE0]/10 disabled:bg-[#F5F7FB] ${
@@ -171,18 +241,10 @@ export default function RecordCombobox({
         }`}
       />
 
-      {open && records.length > 0 && (
-        <ul
-          id={listId}
-          role="listbox"
-          className="absolute z-30 mt-1.5 max-h-80 w-full overflow-y-auto rounded-2xl border border-[#E5EAF2] bg-white p-1.5 shadow-[0_14px_34px_rgba(11,36,71,0.14)]"
-        >
-          {searching && displayedSuggestions.length === 0 ? (
-            <li className="px-3.5 py-3 text-sm text-[#6B7A90]">
-              Mencari pegawai...
-            </li>
-          ) : displayedSuggestions.length > 0 ? (
-            displayedSuggestions.map((record, index) => {
+      {open && (
+        <div className="absolute z-30 mt-1.5 max-h-80 w-full overflow-y-auto rounded-2xl border border-[#E5EAF2] bg-white p-1.5 shadow-[0_14px_34px_rgba(11,36,71,0.14)]">
+          <ul id={listId} role="listbox">
+            {suggestions.map((record, index) => {
               const isSelected = selected?.noBendel === record.noBendel;
               const isActive = activeIndex === index;
               return (
@@ -211,13 +273,40 @@ export default function RecordCombobox({
                   </button>
                 </li>
               );
-            })
-          ) : (
-            <li className="px-3.5 py-3 text-sm text-[#6B7A90]">
-              {searchError || "Data tidak ditemukan."}
-            </li>
+            })}
+          </ul>
+
+          <p
+            role="status"
+            aria-live="polite"
+            className={`px-3.5 py-2 text-xs ${
+              searchError ? "text-red-600" : "text-[#6B7A90]"
+            }`}
+          >
+            {searching
+              ? "Mencari pegawai..."
+              : searchError ||
+                (totalFiltered === 0
+                  ? "Data pegawai tidak ditemukan."
+                  : `${formatNumber(totalFiltered)} hasil ditemukan.`)}
+          </p>
+
+          {totalFiltered > 0 && page < totalPages && (
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => void loadMore()}
+              disabled={searching || loadingMore}
+              className="w-full rounded-xl border-t border-[#E5EAF2] px-3.5 py-2.5 text-sm font-semibold text-[#0B2545] transition hover:bg-[#F5F7FB] disabled:cursor-wait disabled:opacity-60"
+            >
+              {loadingMore
+                ? "Memuat..."
+                : `Muat lebih banyak (${formatNumber(
+                    Math.max(totalFiltered - suggestions.length, 0),
+                  )} tersisa)`}
+            </button>
           )}
-        </ul>
+        </div>
       )}
     </div>
   );

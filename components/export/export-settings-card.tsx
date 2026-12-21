@@ -11,9 +11,7 @@ export type ExportColumnKey =
   | "NO"
   | "NAMA"
   | "NIP"
-  | "NO_BENDEL"
-  | "KATEGORI"
-  | "CATATAN";
+  | "NO_BENDEL";
 export type ExportSortKey =
   | "bendel_asc"
   | "bendel_desc"
@@ -31,8 +29,6 @@ const COLUMN_ITEMS: Array<{ key: ExportColumnKey; label: string }> = [
   { key: "NAMA", label: "NAMA" },
   { key: "NIP", label: "NIP" },
   { key: "NO_BENDEL", label: "NO. BENDEL" },
-  { key: "KATEGORI", label: "KATEGORI" },
-  { key: "CATATAN", label: "CATATAN" },
 ];
 
 const SORT_OPTIONS: Array<{ value: ExportSortKey; label: string }> = [

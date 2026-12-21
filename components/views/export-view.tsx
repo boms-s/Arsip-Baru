@@ -21,8 +21,6 @@ const ALL_COLUMNS: ExportColumnKey[] = [
   "NAMA",
   "NIP",
   "NO_BENDEL",
-  "KATEGORI",
-  "CATATAN",
 ];
 
 function formatCompactDate(date: Date): string {
@@ -127,30 +125,22 @@ export default function ExportView({
       return;
     }
 
-    setSelectedCategories((current) => {
-      if (current.includes(category)) {
-        const next = current.filter((item) => item !== category);
-        if (next.length === 0) {
-          setIsAllSelected(true);
-        }
-        return next;
-      }
-      return [...current, category];
-    });
+    const next = selectedCategories.includes(category)
+      ? selectedCategories.filter((item) => item !== category)
+      : [...selectedCategories, category];
+    setSelectedCategories(next);
+    if (next.length === 0) setIsAllSelected(true);
   }
 
   function handleToggleColumn(column: ExportColumnKey) {
-    setSelectedColumns((current) => {
-      if (current.includes(column)) {
-        if (current.length <= 1) {
-          onNotify("Minimal satu kolom harus dipilih untuk ekspor.");
-          return current;
-        }
-        return current.filter((item) => item !== column);
-      }
-      const nextSet = new Set([...current, column]);
-      return ALL_COLUMNS.filter((item) => nextSet.has(item));
-    });
+    const next = selectedColumns.includes(column)
+      ? selectedColumns.filter((item) => item !== column)
+      : [...selectedColumns, column];
+    if (next.length === 0) {
+      onNotify("Minimal satu kolom harus dipilih untuk ekspor.");
+      return;
+    }
+    setSelectedColumns(ALL_COLUMNS.filter((item) => next.includes(item)));
   }
 
   async function handleDownload() {
@@ -195,18 +185,16 @@ export default function ExportView({
         status: "Selesai",
       };
 
-      setHistory((prev) => {
-        const next = [newEntry, ...prev].slice(0, 10);
-        try {
-          window.localStorage.setItem(
-            HISTORY_STORAGE_KEY,
-            JSON.stringify(next),
-          );
-        } catch {
-          // Abaikan jika penyimpanan lokal penuh
-        }
-        return next;
-      });
+      const nextHistory = [newEntry, ...history].slice(0, 10);
+      setHistory(nextHistory);
+      try {
+        window.localStorage.setItem(
+          HISTORY_STORAGE_KEY,
+          JSON.stringify(nextHistory),
+        );
+      } catch {
+        // Abaikan jika penyimpanan lokal penuh
+      }
 
       onNotify(`File ${fileName} berhasil diunduh.`);
     } catch (error) {
