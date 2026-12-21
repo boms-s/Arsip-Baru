@@ -6,6 +6,7 @@ import Sidebar, { type NavItem } from "@/components/layout/sidebar";
 import HeroHeader from "@/components/layout/hero-header";
 import type { ProfileUserInfo } from "@/components/layout/profile-dropdown";
 import type { ViewId } from "@/components/arsip-types";
+import { APP_YEAR } from "@/lib/app-config";
 
 export default function AppLayout({
   currentView,
@@ -66,7 +67,7 @@ export default function AppLayout({
             <div className="flex items-center gap-2">
               <Lock className="h-3.5 w-3.5 text-[#F5D67B]" />
               <span>
-                &copy; 2027 Direktorat Jenderal Perikanan Tangkap &nbsp;|&nbsp;
+                &copy; {APP_YEAR} Direktorat Jenderal Perikanan Tangkap &nbsp;|&nbsp;
                 <span className="font-semibold text-[#FCE596]">SIAP DJPT</span>
               </span>
             </div>

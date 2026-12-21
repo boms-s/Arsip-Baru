@@ -117,7 +117,12 @@ export function LabelPrintSheet({
             >
               {record ? (
                 <>
-                  <LabelSIK record={record} qrMode={qrMode} origin={origin} />
+                  <LabelSIK
+                    record={record}
+                    mode="print"
+                    qrMode={qrMode}
+                    origin={origin}
+                  />
                   <button
                     type="button"
                     aria-label={`Hapus label dari slot ${index + 1}`}

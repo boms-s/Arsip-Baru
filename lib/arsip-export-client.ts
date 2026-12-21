@@ -46,7 +46,7 @@ export const ARSIP_EXPORT_PRESETS: ArsipExportPreset[] = [
 
 export async function triggerArsipExport(
   params: ArsipExportParams,
-): Promise<void> {
+): Promise<string> {
   const query = new URLSearchParams();
   if (params.kategori) query.set("kategori", params.kategori);
   if (params.status) query.set("status", params.status);
@@ -74,4 +74,5 @@ export async function triggerArsipExport(
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+  return filename;
 }

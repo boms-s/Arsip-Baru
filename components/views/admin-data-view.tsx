@@ -3,7 +3,9 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
-  LoaderCircle,
+  Download,
+  FileSpreadsheet,
+  Loader2,
   Pencil,
   Search,
   Trash2,
@@ -33,6 +35,9 @@ export default function AdminDataView({
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const [selectedExportKey, setSelectedExportKey] = useState(
+    "semua-bermasalah",
+  );
   const [showAll, setShowAll] = useState(false);
   const selected = records.find((item) => item.id === selectedId) ?? null;
   const needsReview = useMemo(
@@ -49,6 +54,42 @@ export default function AdminDataView({
       .toLocaleLowerCase("id-ID")
       .includes(query.trim().toLocaleLowerCase("id-ID")),
   );
+  const selectedExportPreset =
+    ARSIP_EXPORT_PRESETS.find(
+      (preset) => preset.key === selectedExportKey,
+    ) ?? ARSIP_EXPORT_PRESETS[0];
+  const selectedExportCount = useMemo(() => {
+    const params = selectedExportPreset.params;
+    return records.filter((item) => {
+      if (params.kategori === "pns") return item.kategori === "PNS";
+      if (params.kategori === "pppk") return item.kategori === "PPPK";
+      if (params.kategori === "pppk_penuh") {
+        return (
+          item.kategori === "PPPK" &&
+          item.pppkType === "PENUH_WAKTU"
+        );
+      }
+      if (params.kategori === "pppk_paruh") {
+        return (
+          item.kategori === "PPPK" &&
+          item.pppkType === "PARUH_WAKTU"
+        );
+      }
+      if (params.status === "tanpa_nip") {
+        return item.statusData === "tanpa_nip";
+      }
+      if (params.status === "perlu_cek") {
+        return item.statusData === "perlu_cek";
+      }
+      if (params.status === "bermasalah") {
+        return (
+          item.statusData === "tanpa_nip" ||
+          item.statusData === "perlu_cek"
+        );
+      }
+      return true;
+    }).length;
+  }, [records, selectedExportPreset]);
 
   async function save(values: QuickEditValues) {
     if (!selected) return;
@@ -99,8 +140,10 @@ export default function AdminDataView({
     if (!preset || exportingKey) return;
     setExportingKey(key);
     try {
-      await triggerArsipExport(preset.params);
-      onNotify(`Ekspor ${preset.label} berhasil diunduh.`);
+      const filename = await triggerArsipExport(preset.params);
+      onNotify(
+        `Ekspor ${preset.label} berhasil diunduh (${filename}).`,
+      );
     } catch (error) {
       onNotify(
         error instanceof Error ? error.message : "Ekspor Excel gagal.",
@@ -117,25 +160,74 @@ export default function AdminDataView({
         title="Perbaikan Data Arsip"
         subtitle="Tinjau data bermasalah, perbaiki nomor dokumen, atau hapus arsip yang tidak sesuai."
       />
-      <Card className="p-4">
-        <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#0B2545]">
-          Ekspor Cepat (.xlsx)
+      <Card className="p-5">
+        <div className="flex items-center gap-2 text-[#0B2545]">
+          <FileSpreadsheet className="h-5 w-5 text-[#C8A24A]" />
+          <h2 className="text-base font-bold">Ekspor Data ke Excel</h2>
+        </div>
+        <p className="mt-1 text-sm leading-6 text-[#64748B]">
+          Pilih jenis data yang ingin diambil, lalu klik{" "}
+          <strong className="font-semibold text-[#0B2545]">
+            Export Excel (.xlsx)
+          </strong>
+          .
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {ARSIP_EXPORT_PRESETS.map((preset) => (
+
+        <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div
+            className="flex flex-wrap gap-2"
+            aria-label="Jenis data untuk ekspor"
+          >
+            {ARSIP_EXPORT_PRESETS.map((preset) => {
+              const active = selectedExportKey === preset.key;
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={Boolean(exportingKey)}
+                  onClick={() => setSelectedExportKey(preset.key)}
+                  className={`inline-flex min-h-9 items-center rounded-full border px-3.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    active
+                      ? "border-[#062458] bg-[#062458] text-white shadow-sm"
+                      : "border-[#DCE6F5] bg-white text-[#0B2545] hover:border-[#93C5FD] hover:bg-[#EFF6FF]"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex shrink-0 flex-col items-start gap-2 lg:items-end">
+            <p className="text-xs font-medium text-[#64748B]">
+              Siap unduh:{" "}
+              <strong className="font-semibold text-[#0B2545]">
+                {selectedExportPreset.label}
+              </strong>{" "}
+              · {selectedExportCount.toLocaleString("id-ID")} data (.xlsx)
+            </p>
             <button
-              key={preset.key}
               type="button"
               disabled={Boolean(exportingKey)}
-              onClick={() => void exportQuick(preset.key)}
-              className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#DCE6F5] bg-white px-3.5 py-1.5 text-xs font-bold text-[#0B2545] transition hover:border-[#93C5FD] hover:bg-[#EFF6FF] disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={() => void exportQuick(selectedExportKey)}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {exportingKey === preset.key && (
-                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              {exportingKey ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <FileSpreadsheet className="h-4 w-4" />
+                  <Download className="h-4 w-4" />
+                </>
               )}
-              {preset.label}
+              <span>
+                {exportingKey
+                  ? "Menyiapkan Excel..."
+                  : "Export Excel (.xlsx)"}
+              </span>
             </button>
-          ))}
+          </div>
         </div>
       </Card>
       <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950">

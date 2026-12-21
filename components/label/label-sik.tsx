@@ -2,7 +2,9 @@
 
 import { useId, useLayoutEffect, useRef } from "react";
 import Image from "next/image";
+import { Camera } from "lucide-react";
 import { formatBendel, type ArchiveItem } from "@/components/arsip-types";
+import { APP_YEAR } from "@/lib/app-config";
 import {
   buildLabelQrPath,
   buildLabelQrValue,
@@ -13,7 +15,11 @@ import {
 
 function PersonIcon() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-[2.8cqw] w-[2.8cqw] fill-current">
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="h-[2.8cqw] w-[2.8cqw] fill-current"
+    >
       <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0H5Z" />
     </svg>
   );
@@ -21,7 +27,11 @@ function PersonIcon() {
 
 function FolderIcon() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-[2.8cqw] w-[2.8cqw] fill-current">
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="h-[2.8cqw] w-[2.8cqw] fill-current"
+    >
       <path d="M3 6h7l2 2h9v11H3z" />
     </svg>
   );
@@ -41,10 +51,30 @@ function BinderIllustration({ full }: { full: boolean }) {
           <stop offset="1" stopColor="#D49B1A" />
         </linearGradient>
       </defs>
-      <path d="M24 34L86 16V128L24 143Z" fill={`url(#binder-blue-${id})`} stroke="#0B2545" strokeWidth="3" />
-      <path d="M86 16L146 34V143L86 128Z" fill="#FFFFFF" stroke="#0B2545" strokeWidth="3" />
-      <path d="M62 24L116 38V130L62 116Z" fill={`url(#binder-gold-${id})`} stroke="#0B2545" strokeWidth="3" />
-      <path d="M116 38L158 25V128L116 130Z" fill={full ? "#70C9C4" : "#FFFFFF"} stroke="#0B2545" strokeWidth="3" />
+      <path
+        d="M24 34L86 16V128L24 143Z"
+        fill={`url(#binder-blue-${id})`}
+        stroke="#0B2545"
+        strokeWidth="3"
+      />
+      <path
+        d="M86 16L146 34V143L86 128Z"
+        fill="#FFFFFF"
+        stroke="#0B2545"
+        strokeWidth="3"
+      />
+      <path
+        d="M62 24L116 38V130L62 116Z"
+        fill={`url(#binder-gold-${id})`}
+        stroke="#0B2545"
+        strokeWidth="3"
+      />
+      <path
+        d="M116 38L158 25V128L116 130Z"
+        fill={full ? "#70C9C4" : "#FFFFFF"}
+        stroke="#0B2545"
+        strokeWidth="3"
+      />
       <circle cx="47" cy="72" r="5" fill="#0B2545" />
       <circle cx="47" cy="95" r="5" fill="#0B2545" />
       <circle cx="47" cy="118" r="5" fill="#0B2545" />
@@ -54,22 +84,32 @@ function BinderIllustration({ full }: { full: boolean }) {
 
 export function LabelSIK({
   record,
-  qrMode,
-  origin,
+  mode,
+  qrMode = "bendel",
+  origin = "",
+  photoUrl,
+  photoError = false,
+  onPhotoError,
+  onPhotoUpload,
 }: {
   record: ArchiveItem;
-  qrMode: QrContentMode;
-  origin: string;
+  mode: "profile" | "print";
+  qrMode?: QrContentMode;
+  origin?: string;
+  photoUrl?: string;
+  photoError?: boolean;
+  onPhotoError?: () => void;
+  onPhotoUpload?: (file: File) => void;
 }) {
   const nameRef = useRef<HTMLParagraphElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const theme = getLabelTheme(getLabelCategory(record));
   const qrPath = buildLabelQrPath(
     buildLabelQrValue(qrMode, record, origin),
   );
-  const currentYear = 2027;
-  const idValue = record.nip || "..........................";
   const isFull = theme.category === "PPPK_PENUH_WAKTU";
   const bendelCode = formatBendel(record.noBendel);
+  const initial = record.nama.trim()[0]?.toUpperCase() || "?";
 
   useLayoutEffect(() => {
     const element = nameRef.current;
@@ -88,16 +128,16 @@ export function LabelSIK({
 
   return (
     <article
-      className="aspect-[2/1] w-full [container-type:inline-size] flex flex-col justify-between overflow-hidden rounded-[2cqw] border border-sky-200 bg-gradient-to-b from-white via-white to-sky-50 font-[Poppins,Montserrat,sans-serif]"
-      aria-label={`Label SIK ${record.nama}`}
+      className="aspect-[2/1] w-full [container-type:inline-size] flex flex-col overflow-hidden rounded-[2cqw] border border-sky-200 bg-gradient-to-b from-white via-white to-sky-50 font-[Poppins,Montserrat,sans-serif]"
+      aria-label={`Kartu identitas arsip ${record.nama}`}
       style={{
         WebkitPrintColorAdjust: "exact",
         printColorAdjust: "exact",
       }}
     >
-      <header className="h-[24%] flex items-stretch w-full shrink-0">
-        <div className="w-[62%] bg-gradient-to-r from-[#051F4E] via-[#0B4B94] to-[#1272BA] border-b-[0.45cqw] border-[#E0A922] rounded-br-[3.5cqw] px-[2.2cqw] flex items-center gap-[1.5cqw]">
-          <div className="w-[6.2cqw] h-[6.2cqw] shrink-0 rounded-full bg-white p-[0.65cqw]">
+      <header className="flex h-[24%] w-full shrink-0 items-stretch">
+        <div className="flex w-[62%] items-center gap-[1.5cqw] rounded-br-[3.5cqw] border-b-[0.45cqw] border-[#E0A922] bg-gradient-to-r from-[#051F4E] via-[#0B4B94] to-[#1272BA] px-[2.2cqw]">
+          <div className="h-[6.2cqw] w-[6.2cqw] shrink-0 rounded-full bg-white p-[0.65cqw]">
             <Image
               src="/logo kkp.png"
               alt="Logo KKP"
@@ -107,46 +147,46 @@ export function LabelSIK({
               className="h-full w-full object-contain"
             />
           </div>
-          <div className="text-[1.65cqw] leading-[1.15] font-bold text-white shrink-0">
+          <div className="shrink-0 text-[clamp(5px,1.5cqw,9px)] font-bold leading-[1.12] text-white">
             <p>KEMENTERIAN KELAUTAN</p>
             <p>DAN PERIKANAN</p>
           </div>
-          <span className="w-[0.2cqw] h-[60%] bg-[#E0A922] shrink-0" />
-          <div className="text-[1.5cqw] leading-[1.12] font-extrabold text-white/90 whitespace-nowrap">
+          <span className="h-[60%] w-[0.2cqw] shrink-0 bg-[#E0A922]" />
+          <div className="text-[clamp(5px,1.35cqw,8px)] font-extrabold leading-[1.12] text-white/90">
             <p>SEKRETARIAT DITJEN</p>
             <p>PERIKANAN TANGKAP</p>
           </div>
         </div>
 
-        <div className="w-[38%] bg-white px-[1.8cqw] flex items-center justify-end gap-[1.4cqw]">
-          <div className="flex items-center gap-[0.7cqw] min-w-0">
-            <span className="flex -skew-x-12 gap-[0.25cqw] shrink-0">
+        <div className="flex w-[38%] items-center justify-end gap-[1.4cqw] bg-white px-[1.8cqw]">
+          <div className="flex min-w-0 items-center gap-[0.7cqw]">
+            <span className="flex shrink-0 -skew-x-12 gap-[0.25cqw]">
               <i className="h-[3.5cqw] w-[0.7cqw] bg-[#0B4B94]" />
               <i className="h-[3.5cqw] w-[0.7cqw] bg-[#E0A922]" />
             </span>
             <div className="min-w-0">
-              <p className="text-[2.5cqw] font-extrabold italic text-[#062458] leading-none whitespace-nowrap">
+              <p className="text-[clamp(8px,2.5cqw,15px)] font-extrabold italic leading-none text-[#062458]">
                 SIAP DJPT
               </p>
-              <p className="text-[1.05cqw] text-slate-600 leading-tight whitespace-nowrap">
+              <p className="text-[clamp(4px,1.05cqw,7px)] leading-tight text-slate-600">
                 Sistem Informasi Arsip Pegawai
               </p>
             </div>
           </div>
-          <span className="w-[0.18cqw] h-[55%] bg-[#062458]/40 shrink-0" />
-          <div className="flex flex-col items-center shrink-0">
-            <p className="text-[2.9cqw] font-extrabold text-[#062458] leading-none">
-              {currentYear}
+          <span className="h-[55%] w-[0.18cqw] shrink-0 bg-[#062458]/40" />
+          <div className="flex shrink-0 flex-col items-center">
+            <p className="text-[clamp(8px,2.9cqw,17px)] font-extrabold leading-none text-[#062458]">
+              {APP_YEAR}
             </p>
             <span className="mt-[0.35cqw] h-[0.25cqw] w-[5cqw] rounded-full bg-[#E0A922]" />
           </div>
         </div>
       </header>
 
-      <div className="h-[13%] px-[3cqw] flex items-center justify-center gap-[2cqw] shrink-0">
-        <span className="flex-1 h-[0.25cqw] bg-gradient-to-r from-transparent via-[#E0A922] to-[#E0A922]" />
+      <div className="flex h-[13%] shrink-0 items-center justify-center gap-[2cqw] px-[3cqw]">
+        <span className="h-[0.25cqw] flex-1 bg-gradient-to-r from-transparent via-[#E0A922] to-[#E0A922]" />
         <div
-          className={`px-[3.2cqw] py-[0.5cqw] rounded-full border-[0.3cqw] border-[#E0A922] text-[2.2cqw] font-extrabold tracking-wide whitespace-nowrap flex items-center gap-[1cqw] ${
+          className={`flex items-center gap-[1cqw] whitespace-nowrap rounded-full border-[0.3cqw] border-[#E0A922] px-[3.2cqw] py-[0.5cqw] text-[clamp(6px,2.2cqw,13px)] font-extrabold tracking-wide ${
             theme.category === "PNS"
               ? "bg-white text-[#062458]"
               : "bg-gradient-to-r from-[#052359] to-[#0E56A3] text-white italic"
@@ -155,71 +195,126 @@ export function LabelSIK({
           {theme.category !== "PNS" && <FolderIcon />}
           <span>ARSIP KEPEGAWAIAN</span>
         </div>
-        <span className="flex-1 h-[0.25cqw] bg-gradient-to-r from-[#E0A922] via-[#E0A922] to-transparent" />
+        <span className="h-[0.25cqw] flex-1 bg-gradient-to-r from-[#E0A922] via-[#E0A922] to-transparent" />
       </div>
 
-      <div className="flex-1 min-h-0 px-[2.6cqw] py-[0.8cqw] grid grid-cols-[17%_1fr_19%] items-center gap-[1.8cqw]">
-        <div className="h-full min-h-0 flex items-center justify-center">
-          <div className="w-full h-full max-h-[16cqw] rounded-[1.8cqw] bg-sky-100/70 border border-sky-200 flex items-center justify-center">
-            <BinderIllustration full={isFull} />
-          </div>
+      <div className="grid min-h-0 flex-1 grid-cols-[17%_1fr_19%] items-center gap-[1.8cqw] px-[2.6cqw] py-[0.8cqw]">
+        <div className="flex h-full min-h-0 items-center justify-center">
+          {mode === "profile" ? (
+            <div className="flex flex-col items-center justify-center">
+              {photoUrl && !photoError ? (
+                <Image
+                  src={photoUrl}
+                  alt={`Foto ${record.nama}`}
+                  width={96}
+                  height={96}
+                  unoptimized
+                  onError={onPhotoError}
+                  className="h-[13cqw] w-[13cqw] rounded-full border-[0.35cqw] border-[#E0A922] object-cover"
+                />
+              ) : (
+                <div
+                  aria-label={`Avatar ${record.nama || "Pegawai"}`}
+                  className="flex h-[13cqw] w-[13cqw] items-center justify-center rounded-full border-[0.35cqw] border-[#E0A922] bg-[#E3C17A] text-[clamp(12px,4cqw,24px)] font-bold text-[#0B2447]"
+                >
+                  {initial}
+                </div>
+              )}
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(event) =>
+                  event.target.files?.[0] &&
+                  onPhotoUpload?.(event.target.files[0])
+                }
+              />
+              <button
+                type="button"
+                onClick={() => photoInputRef.current?.click()}
+                className="mt-[0.6cqw] inline-flex items-center gap-[0.4cqw] text-[clamp(5px,1.05cqw,7px)] font-semibold text-[#0B2447]"
+              >
+                <Camera className="h-[2.1cqw] w-[2.1cqw]" />
+                <span>Unggah / Ubah Foto</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex h-full max-h-[16cqw] w-full items-center justify-center rounded-[1.8cqw] border border-sky-200 bg-sky-100/70">
+              <BinderIllustration full={isFull} />
+            </div>
+          )}
         </div>
 
-        <div className="border-x-[0.2cqw] border-[#062458]/30 px-[2cqw] flex flex-col justify-center gap-[0.9cqw] min-w-0">
-          <p ref={nameRef} className="text-[#061D46] font-extrabold leading-[1.15] line-clamp-2">
+        <div className="flex min-w-0 flex-col justify-center gap-[0.9cqw] border-x-[0.2cqw] border-[#062458]/30 px-[2cqw]">
+          <p
+            ref={nameRef}
+            className="line-clamp-2 text-[#061D46] font-extrabold leading-[1.15]"
+          >
             {record.nama || "Nama belum tersedia"}
           </p>
           <p
-            className={`text-[2.1cqw] font-bold text-[#0A2252] leading-none whitespace-nowrap ${
+            className={`text-[clamp(6px,2.1cqw,12px)] font-bold leading-none text-[#0A2252] ${
               isFull
-                ? "w-fit bg-sky-100/90 px-[1.2cqw] py-[0.35cqw] rounded-[0.8cqw]"
+                ? "w-fit rounded-[0.8cqw] bg-sky-100/90 px-[1.2cqw] py-[0.35cqw]"
                 : ""
             }`}
           >
-            {theme.nipLabel} : {idValue}
+            {theme.nipLabel} : {record.nip || "-"}
           </p>
           <div
-            className={`w-fit inline-flex items-center gap-[1cqw] px-[2.2cqw] py-[0.55cqw] rounded-full border-[0.3cqw] border-[#E0A922] text-white font-extrabold text-[1.95cqw] leading-none shadow-sm ${
+            className={`inline-flex w-fit items-center gap-[1cqw] rounded-full border-[0.3cqw] border-[#E0A922] px-[2.2cqw] py-[0.55cqw] text-[clamp(6px,1.95cqw,11px)] font-extrabold leading-none text-white ${
               theme.category === "PNS"
-                ? "bg-gradient-to-r from-[#0A4296] to-[#1A73D4]"
+                ? "bg-gradient-to-r from-[#0A4396] to-[#1A73D4]"
                 : theme.category === "PPPK_PENUH_WAKTU"
                   ? "bg-gradient-to-r from-[#171717] to-[#3A3A3A]"
                   : "bg-gradient-to-r from-[#7B0912] to-[#C61A26]"
             }`}
           >
             <PersonIcon />
-            {isFull && <span className="w-[0.18cqw] h-[2.5cqw] bg-[#E0A922]" />}
+            {isFull && (
+              <span className="h-[2.5cqw] w-[0.18cqw] bg-[#E0A922]" />
+            )}
             <span>{theme.badgeLabel}</span>
           </div>
         </div>
 
         <div className="flex flex-col items-center justify-center">
-          <div className="p-[0.8cqw] rounded-[1.4cqw] border-[0.3cqw] border-[#E0A922] bg-white flex flex-col items-center">
-            <svg viewBox="0 0 132 132" aria-label="QR Code" className="w-[12.5cqw] h-[12.5cqw]">
+          <div className="flex flex-col items-center rounded-[1.4cqw] border-[0.3cqw] border-[#E0A922] bg-white p-[0.8cqw]">
+            <svg
+              viewBox="0 0 132 132"
+              aria-label="QR Code"
+              className="h-[12.5cqw] w-[12.5cqw]"
+            >
               <path d={qrPath} fill="#0A2252" />
             </svg>
-            <span className="mt-[0.5cqw] px-[1.5cqw] py-[0.2cqw] rounded-full bg-[#062458] text-white text-[1.15cqw] font-bold">
+            <span className="mt-[0.5cqw] rounded-full bg-[#062458] px-[1.5cqw] py-[0.2cqw] text-[clamp(5px,1.15cqw,7px)] font-bold text-white">
               QR CODE
             </span>
           </div>
         </div>
       </div>
 
-      <footer className="h-[20%] px-[3cqw] pb-[0.8cqw] flex items-center justify-center bg-gradient-to-t from-[#062458] via-[#0B4F99]/15 to-transparent border-b-[0.6cqw] border-[#062458] shrink-0">
-        <div className="px-[3cqw] py-[0.7cqw] rounded-full bg-white border-[0.3cqw] border-[#E0A922] shadow-sm flex items-center gap-[1.8cqw]">
-          <svg viewBox="0 0 24 24" aria-hidden="true" className="w-[3.2cqw] h-[3.2cqw] fill-[#062458]">
+      <footer className="flex h-[20%] shrink-0 items-center justify-center border-b-[0.6cqw] border-[#062458] bg-gradient-to-t from-[#062458] via-[#0B4F99]/15 to-transparent px-[3cqw] pb-[1.2cqw]">
+        <div className="flex items-center gap-[1.8cqw] rounded-full border-[0.3cqw] border-[#E0A922] bg-white px-[3cqw] py-[0.7cqw] shadow-sm">
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="h-[3.2cqw] w-[3.2cqw] fill-[#062458]"
+          >
             <path d="M3 7h18v12H3zM6 4h12v3H6z" />
           </svg>
-          <span className="w-[0.18cqw] h-[3cqw] bg-[#E0A922]" />
-          <span className="text-[2.2cqw] font-extrabold text-[#062458]">NO. BENDEL</span>
-          <span className="px-[2.4cqw] py-[0.35cqw] rounded-[0.9cqw] -skew-x-12 bg-gradient-to-r from-[#062458] to-[#1167B1] border-[0.25cqw] border-[#E0A922]">
-            <span className="inline-block skew-x-12 text-white font-extrabold text-[2.3cqw]">
+          <span className="h-[3cqw] w-[0.18cqw] bg-[#E0A922]" />
+          <span className="text-[clamp(7px,2.2cqw,13px)] font-extrabold text-[#062458]">
+            NO. BENDEL
+          </span>
+          <span className="-skew-x-12 rounded-[0.9cqw] border-[0.25cqw] border-[#E0A922] bg-gradient-to-r from-[#062458] to-[#1167B1] px-[2.4cqw] py-[0.35cqw]">
+            <span className="inline-flex skew-x-12 items-center justify-center text-[clamp(7px,2.3cqw,14px)] font-extrabold leading-none text-white">
               {bendelCode}
             </span>
           </span>
         </div>
       </footer>
-
     </article>
   );
 }
