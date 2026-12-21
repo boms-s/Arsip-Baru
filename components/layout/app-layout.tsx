@@ -1,8 +1,8 @@
 "use client";
 
 import type { ReactNode, RefObject } from "react";
+import { Lock } from "lucide-react";
 import Sidebar, { type NavItem } from "@/components/layout/sidebar";
-import MobileDrawer from "@/components/layout/mobile-drawer";
 import HeroHeader from "@/components/layout/hero-header";
 import type { ProfileUserInfo } from "@/components/layout/profile-dropdown";
 import type { ViewId } from "@/components/arsip-types";
@@ -13,9 +13,6 @@ export default function AppLayout({
   onNavigate,
   dateLabel,
   user,
-  mobileMenuOpen,
-  onOpenMobileMenu,
-  onCloseMobileMenu,
   onOpenProfile,
   onOpenSettings,
   onLogout,
@@ -27,9 +24,9 @@ export default function AppLayout({
   onNavigate: (view: ViewId) => void;
   dateLabel: string;
   user: ProfileUserInfo;
-  mobileMenuOpen: boolean;
-  onOpenMobileMenu: () => void;
-  onCloseMobileMenu: () => void;
+  mobileMenuOpen?: boolean;
+  onOpenMobileMenu?: () => void;
+  onCloseMobileMenu?: () => void;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
   onLogout: () => void;
@@ -37,42 +34,51 @@ export default function AppLayout({
   children: ReactNode;
 }) {
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#F5F7FB] text-[#0B2447]">
-      <div className="hidden h-full lg:flex">
-        <Sidebar
-          currentView={currentView}
-          items={navigationItems}
-          onNavigate={onNavigate}
-        />
-      </div>
-
-      <MobileDrawer
-        open={mobileMenuOpen}
-        currentView={currentView}
-        items={navigationItems}
-        onNavigate={onNavigate}
-        onClose={onCloseMobileMenu}
-      />
-
-      <div
-        ref={contentRef}
-        className="flex h-full min-w-0 flex-1 flex-col overflow-y-auto bg-[#F5F7FB]"
-      >
+    <div className="siap-shell-bg h-screen w-full overflow-x-auto overflow-y-hidden text-[#08204D]">
+      <div className="flex h-full min-w-[1366px] w-full flex-col">
         <HeroHeader
           dateLabel={dateLabel}
           user={user}
-          mobileMenuOpen={mobileMenuOpen}
-          onOpenMobileMenu={onOpenMobileMenu}
           onOpenProfile={onOpenProfile}
           onOpenSettings={onOpenSettings}
           onLogout={onLogout}
         />
 
-        <main className="relative z-10 -mt-4 flex-1 rounded-t-3xl bg-[#F5F7FB]">
-          <div className="mx-auto max-w-[1680px] px-5 py-8 sm:px-8 lg:px-11 lg:py-10">
-            {children}
+        <div className="flex min-h-0 flex-1">
+          <Sidebar
+            currentView={currentView}
+            items={navigationItems}
+            onNavigate={onNavigate}
+          />
+
+          <div
+            ref={contentRef}
+            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-4 pb-3 pt-3 [scrollbar-gutter:stable]"
+          >
+            <main className="flex-1 rounded-[26px] border border-white/80 bg-gradient-to-b from-[#FFFFFF] via-[#F7FAFF] to-[#EEF4FC] px-8 py-7 shadow-[0_18px_48px_rgba(4,18,48,0.34)]">
+              <div className="mx-auto max-w-[1520px]">{children}</div>
+            </main>
           </div>
-        </main>
+        </div>
+
+        <footer className="relative shrink-0 border-t border-[#EAB949]/35 bg-gradient-to-r from-[#05163B] via-[#0B2D6E] to-[#061B47] px-6 py-2 text-[11px] font-medium text-blue-100/85">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <Lock className="h-3.5 w-3.5 text-[#F5D67B]" />
+              <span>
+                &copy; 2027 Direktorat Jenderal Perikanan Tangkap &nbsp;|&nbsp;
+                <span className="font-semibold text-[#FCE596]">SIAP DJPT</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-2 font-semibold text-blue-100/90">
+              <span>Integrated Data</span>
+              <span className="text-[#F5D67B]">&bull;</span>
+              <span>Smart Archive</span>
+              <span className="text-[#F5D67B]">&bull;</span>
+              <span>Secure Access</span>
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
   );

@@ -64,12 +64,12 @@ export function ExportSettingsCard({
   onDownload: () => void;
 }) {
   return (
-    <Card className="p-6 sm:p-8">
+    <Card className="p-8">
       <p className="text-[13px] font-bold uppercase tracking-[0.16em] text-[#C9A24B]">
         PENGATURAN EKSPOR DATA
       </p>
 
-      <div className="mt-6 grid grid-cols-1 gap-7 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-2 gap-7">
         <div>
           <p className="text-[14px] font-semibold text-[#0B2447]">
             Filter Kategori
@@ -134,7 +134,7 @@ export function ExportSettingsCard({
         </div>
       </div>
 
-      <div className="mt-7 grid grid-cols-1 gap-4 rounded-2xl border border-[#E5EAF2] bg-[#FAFBFD] p-5 sm:grid-cols-2">
+      <div className="mt-7 grid grid-cols-2 gap-4 rounded-2xl border border-[#E5EAF2] bg-[#FAFBFD] p-5">
         <div>
           <p className="text-sm font-semibold text-[#0B2447]">
             Jumlah Data Siap Diekspor:
@@ -158,7 +158,6 @@ export function ExportSettingsCard({
           size="lg"
           disabled={busy || exportCount === 0}
           onClick={onDownload}
-          className="w-full sm:w-auto"
         >
           {busy ? (
             <LoaderCircle className="h-4 w-4 animate-spin" />

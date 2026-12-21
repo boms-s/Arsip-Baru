@@ -1,7 +1,18 @@
 import type { ArsipRecord, ArsipStats } from "@/lib/arsip";
 
 export type PppkType = "PENUH_WAKTU" | "PARUH_WAKTU" | null;
-export type CategoryFilter = "ALL" | "PNS" | "PENUH_WAKTU" | "PARUH_WAKTU";
+export type CategoryFilter =
+  | "ALL"
+  | "PNS"
+  | "PPPK"
+  | "PENUH_WAKTU"
+  | "PARUH_WAKTU";
+export type StatusFilter = "ALL" | "lengkap" | "tanpa_nip" | "perlu_cek";
+
+export interface DetailFilterPreset {
+  category?: CategoryFilter;
+  status?: StatusFilter;
+}
 export type ViewId =
   | "dashboard"
   | "detail"
@@ -37,6 +48,7 @@ export type RecordSearch = (
   page: number,
   limit: number,
   signal: AbortSignal,
+  status?: StatusFilter,
 ) => Promise<RecordSearchResult>;
 
 export type ArsipRecordWithOptionalFields = Omit<

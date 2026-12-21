@@ -158,7 +158,7 @@ export function AddPegawaiForm({
   return (
     <Card className="overflow-hidden">
       <form onSubmit={handleManualSubmit} noValidate>
-        <div className="grid grid-cols-1 gap-6 p-6 sm:p-8 md:grid-cols-2">
+        <div className="grid grid-cols-2 gap-6 p-8">
           <FormField
             label="Nama Pegawai"
             htmlFor="pegawai-input-nama"
@@ -293,7 +293,7 @@ export function AddPegawaiForm({
           <FormField
             label="Catatan"
             htmlFor="pegawai-input-catatan"
-            className="md:col-span-2"
+            className="col-span-2"
           >
             <textarea
               id="pegawai-input-catatan"
@@ -309,7 +309,7 @@ export function AddPegawaiForm({
           {manualError && (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F8B4B4] bg-[#FDE8E8] px-4 py-3 text-sm text-[#C81E1E] md:col-span-2"
+              className="col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F8B4B4] bg-[#FDE8E8] px-4 py-3 text-sm text-[#C81E1E]"
             >
               <div className="flex items-center gap-2.5">
                 <AlertCircle className="h-4 w-4 shrink-0" />
@@ -333,26 +333,20 @@ export function AddPegawaiForm({
           )}
         </div>
 
-        <div className="flex flex-col gap-4 border-t border-[#E5EAF2] bg-[#FAFBFD] px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <p className="text-xs text-[#6B7A90] sm:text-sm">
+        <div className="flex flex-row items-center justify-between gap-4 border-t border-[#E5EAF2] bg-[#FAFBFD] px-8 py-5">
+          <p className="text-sm text-[#6B7A90]">
             * Nomor bendel yang sudah terdaftar tidak dapat disimpan ulang.
           </p>
-          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex flex-row items-center gap-2.5">
             <Button
               type="button"
               variant="ghost"
               disabled={busy}
               onClick={onCancel}
-              className="w-full sm:w-auto"
             >
               Batal
             </Button>
-            <Button
-              type="submit"
-              variant="navy"
-              disabled={busy}
-              className="w-full sm:w-auto"
-            >
+            <Button type="submit" variant="navy" disabled={busy}>
               {busy ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" />
               ) : (

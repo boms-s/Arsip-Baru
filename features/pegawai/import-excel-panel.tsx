@@ -336,7 +336,7 @@ export function ImportExcelPanel({
 
             {preview && (
               <div className="mt-4 space-y-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-3 gap-3">
                   <div className="rounded-xl border border-[#E5EAF2] bg-white px-4 py-3">
                     <p className="text-xs font-medium text-[#6B7A90]">
                       Total Baris Dibaca
@@ -403,18 +403,17 @@ export function ImportExcelPanel({
         </div>
       </div>
 
-      <div className="flex flex-col gap-4 border-t border-[#E5EAF2] bg-[#FAFBFD] px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-        <p className="text-xs text-[#6B7A90] sm:text-sm">
+      <div className="flex flex-row items-center justify-between gap-4 border-t border-[#E5EAF2] bg-[#FAFBFD] px-8 py-5">
+        <p className="text-sm text-[#6B7A90]">
           Nomor NIP (atau nomor bendel bila NIP kosong) dipakai untuk mencegah
           duplikasi data.
         </p>
-        <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center">
+        <div className="flex flex-row items-center gap-2.5">
           <Button
             type="button"
             variant="ghost"
             disabled={busy}
             onClick={onCancel}
-            className="w-full sm:w-auto"
           >
             Batal
           </Button>
@@ -423,7 +422,6 @@ export function ImportExcelPanel({
             variant="navy"
             disabled={!file || busy}
             onClick={() => void importExcel()}
-            className="w-full sm:w-auto"
           >
             {busy ? (
               <LoaderCircle className="h-4 w-4 animate-spin" />

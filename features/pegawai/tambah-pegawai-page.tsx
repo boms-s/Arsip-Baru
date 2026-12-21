@@ -220,7 +220,8 @@ export default function TambahPegawaiPage() {
 
           <PageHeader
             eyebrow="PENGELOLAAN DATA"
-            title="Tambah Pegawai"
+            title="Tambah"
+            accentTitle="Pegawai"
             subtitle="Input data pegawai secara manual atau impor dari workbook Excel."
           />
 

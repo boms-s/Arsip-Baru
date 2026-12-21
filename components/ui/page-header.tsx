@@ -3,28 +3,38 @@ import type { ReactNode } from "react";
 export function PageHeader({
   eyebrow,
   title,
+  accentTitle,
   subtitle,
   action,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
+  accentTitle?: string;
   subtitle: string;
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-5 flex flex-row items-end justify-between gap-4">
       <div>
-        <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-[#C9A24B] sm:text-[14px]">
-          {eyebrow}
-        </p>
-        <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-[#0B2447] sm:text-[40px] sm:leading-[1.15]">
+        {eyebrow ? (
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#C89226]">
+            {eyebrow}
+          </p>
+        ) : null}
+        <h1 className="mt-0.5 text-[30px] font-extrabold leading-tight tracking-tight text-[#08204D]">
           {title}
+          {accentTitle ? (
+            <>
+              {" "}
+              <span className="text-[#1D63ED]">{accentTitle}</span>
+            </>
+          ) : null}
         </h1>
-        <p className="mt-2 max-w-3xl text-base text-[#6B7A90] sm:text-[18px] sm:leading-relaxed">
+        <p className="mt-1 text-[14.5px] leading-relaxed text-[#60728D]">
           {subtitle}
         </p>
       </div>
-      {action ? <div className="w-full shrink-0 sm:w-auto">{action}</div> : null}
+      {action ? <div className="shrink-0">{action}</div> : null}
     </div>
   );
 }

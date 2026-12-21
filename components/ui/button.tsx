@@ -5,6 +5,7 @@ export type ButtonVariant =
   | "navy"
   | "gold"
   | "success"
+  | "purple"
   | "danger"
   | "dangerOutline"
   | "ghost"
@@ -14,25 +15,27 @@ export type ButtonSize = "sm" | "md" | "lg";
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    "bg-[#1D5FE0] text-white hover:bg-[#174EC0] shadow-xs focus-visible:ring-[#1D5FE0]",
-  navy: "bg-[#0B2447] text-white hover:bg-[#123463] shadow-xs focus-visible:ring-[#0B2447]",
-  gold: "bg-[#C9A24B] text-[#0B2447] hover:bg-[#B8913A] shadow-xs focus-visible:ring-[#C9A24B]",
+    "bg-gradient-to-b from-[#2470FA] to-[#1551CC] text-white hover:from-[#1B62E6] hover:to-[#1043B2] shadow-[0_4px_12px_rgba(29,99,237,0.28)] focus-visible:ring-[#1D63ED]",
+  navy: "bg-gradient-to-b from-[#0E347A] to-[#08204D] text-white hover:from-[#134298] hover:to-[#0B2A63] shadow-[0_4px_12px_rgba(8,32,77,0.24)] focus-visible:ring-[#08204D]",
+  gold: "bg-gradient-to-r from-[#FCE9A8] via-[#F4CE65] to-[#E5B13B] text-[#08204D] hover:brightness-105 shadow-[0_4px_12px_rgba(234,185,73,0.32)] focus-visible:ring-[#EAB949]",
   success:
-    "bg-[#1E8E5A] text-white hover:bg-[#177449] shadow-xs focus-visible:ring-[#1E8E5A]",
+    "bg-gradient-to-b from-[#22B55C] to-[#15803D] text-white hover:from-[#1EA152] hover:to-[#126C33] shadow-[0_4px_12px_rgba(22,163,74,0.28)] focus-visible:ring-[#16A34A]",
+  purple:
+    "bg-gradient-to-b from-[#7C5CFF] to-[#5B3CE0] text-white hover:from-[#6D4AF2] hover:to-[#4D30C9] shadow-[0_4px_12px_rgba(124,92,255,0.28)] focus-visible:ring-[#7C5CFF]",
   danger:
-    "bg-[#D61F26] text-white hover:bg-[#B91C1C] shadow-xs focus-visible:ring-[#D61F26]",
+    "bg-gradient-to-b from-[#EF4444] to-[#DC2626] text-white hover:from-[#DC2626] hover:to-[#B91C1C] shadow-[0_4px_12px_rgba(220,38,38,0.28)] focus-visible:ring-[#DC2626]",
   dangerOutline:
-    "border border-[#F8B4B4] bg-white text-[#D61F26] hover:bg-[#FEF2F2] focus-visible:ring-[#D61F26]",
+    "border border-[#FCA5A5] bg-white text-[#DC2626] hover:bg-[#FEF2F2] focus-visible:ring-[#DC2626]",
   ghost:
-    "bg-transparent text-[#6B7A90] hover:bg-[#F5F7FB] hover:text-[#0B2447] focus-visible:ring-[#1D5FE0]",
+    "bg-transparent text-[#60728D] hover:bg-[#EEF4FC] hover:text-[#08204D] focus-visible:ring-[#1D63ED]",
   outline:
-    "border border-[#E5EAF2] bg-white text-[#0B2447] hover:bg-[#F5F7FB] focus-visible:ring-[#1D5FE0]",
+    "border border-[#DCE6F5] bg-white text-[#08204D] hover:bg-[#F1F6FE] focus-visible:ring-[#1D63ED]",
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: "min-h-[38px] rounded-lg px-3.5 py-2 text-xs font-semibold",
-  md: "min-h-[44px] rounded-xl px-5 py-2.5 text-sm font-semibold",
-  lg: "min-h-[48px] rounded-xl px-6 py-3 text-[15px] font-semibold",
+  sm: "min-h-[38px] rounded-xl px-3.5 py-2 text-xs font-semibold",
+  md: "min-h-[42px] rounded-xl px-4.5 py-2 text-sm font-semibold",
+  lg: "min-h-[46px] rounded-xl px-6 py-2.5 text-[15px] font-semibold",
 };
 
 export function Button({

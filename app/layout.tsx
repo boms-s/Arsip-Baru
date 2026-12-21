@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -23,6 +23,11 @@ export const metadata: Metadata = {
     shortcut: "/logo-djpt.png",
     apple: "/logo-djpt.png",
   },
+};
+
+export const viewport: Viewport = {
+  width: 1366,
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -16,6 +16,7 @@ import {
   normalizeArsipRecord,
   type ArchiveItem,
   type ArsipApiResponse,
+  type DetailFilterPreset,
   type RecordSearch,
   type ViewId,
 } from "@/components/arsip-types";
@@ -49,6 +50,8 @@ const EMPTY_STATS: ArsipStats = {
 export default function DashboardShell() {
   const router = useRouter();
   const [view, setView] = useState<ViewId>("dashboard");
+  const [detailPreset, setDetailPreset] = useState<DetailFilterPreset>({});
+  const [detailPresetNonce, setDetailPresetNonce] = useState(0);
   const [records, setRecords] = useState<ArchiveItem[]>([]);
   const [stats, setStats] = useState<ArsipStats>(EMPTY_STATS);
   const [updatedAt, setUpdatedAt] = useState("");
@@ -99,8 +102,14 @@ export default function DashboardShell() {
   );
 
   const searchRecords = useCallback<RecordSearch>(
-    async (query, category, page, limit, signal) => {
-      const cacheKey = JSON.stringify([query.trim(), category, page, limit]);
+    async (query, category, page, limit, signal, status = "ALL") => {
+      const cacheKey = JSON.stringify([
+        query.trim(),
+        category,
+        status,
+        page,
+        limit,
+      ]);
       const cached = recordsCache.current.get(cacheKey);
       if (cached && cached.expiresAt > Date.now()) return cached.result;
 
@@ -112,7 +121,7 @@ export default function DashboardShell() {
           category === "PENUH_WAKTU" || category === "PARUH_WAKTU"
             ? "PPPK"
             : category,
-        status: "ALL",
+        status,
       });
       if (category === "PENUH_WAKTU" || category === "PARUH_WAKTU") {
         params.set("pppkType", category);
@@ -281,7 +290,19 @@ export default function DashboardShell() {
   }, [refreshRecords]);
 
   function navigate(nextView: ViewId) {
+    if (nextView === "detail") {
+      setDetailPreset({});
+      setDetailPresetNonce((count) => count + 1);
+    }
     setView(nextView);
+    setMobileMenuOpen(false);
+    contentColumn.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function openDetailWithFilter(preset: DetailFilterPreset) {
+    setDetailPreset(preset);
+    setDetailPresetNonce((count) => count + 1);
+    setView("detail");
     setMobileMenuOpen(false);
     contentColumn.current?.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -332,11 +353,13 @@ export default function DashboardShell() {
           </div>
         ) : view === "dashboard" || view === "detail" ? (
           <DashboardView
-            key={view}
+            key={view === "detail" ? `detail-${detailPresetNonce}` : "dashboard"}
             records={records}
             stats={stats}
             updatedAt={updatedAt}
             mode={view}
+            initialCategory={view === "detail" ? detailPreset.category : undefined}
+            initialStatus={view === "detail" ? detailPreset.status : undefined}
             selectedRecord={selectedRecord}
             isAdmin={activeUser?.role === "ADMIN_UTAMA"}
             canAddPegawai={Boolean(activeUser)}
@@ -347,6 +370,7 @@ export default function DashboardShell() {
             }}
             onSearchRecords={searchRecords}
             onDataMutated={() => void refreshWithNotice()}
+            onOpenDetailWithFilter={openDetailWithFilter}
             onNavigate={navigate}
             onNotify={notify}
           />

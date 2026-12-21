@@ -208,7 +208,8 @@ export default function ExportView({
     <div className="animate-content-enter space-y-6">
       <PageHeader
         eyebrow="LAPORAN & EKSPOR"
-        title="Ekspor Data (.xlsx)"
+        title="Ekspor Data"
+        accentTitle="(.xlsx)"
         subtitle="Unduh rekapan data arsip kepegawaian dalam format Excel spreadsheet."
       />
 

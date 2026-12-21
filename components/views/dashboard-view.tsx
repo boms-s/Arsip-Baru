@@ -2,10 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Archive, Briefcase, UserPlus, Users } from "lucide-react";
+import {
+  Archive,
+  Briefcase,
+  CheckCircle2,
+  RefreshCw,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatCard } from "@/components/dashboard/stat-card";
+import { AnalyticsRow } from "@/components/dashboard/analytics-row";
+import { DashboardSearchSection } from "@/components/dashboard/dashboard-search-section";
 import { SearchFilterCard } from "@/components/dashboard/search-filter-card";
 import { ArsipTable } from "@/components/dashboard/arsip-table";
 import { EmployeeDetailModal } from "@/components/dashboard/employee-detail-modal";
@@ -14,29 +24,59 @@ import {
   formatBendel,
   type ArchiveItem,
   type CategoryFilter,
+  type DetailFilterPreset,
   type RecordSearch,
+  type StatusFilter,
   type ViewId,
 } from "@/components/arsip-types";
 import type { ArsipStats } from "@/lib/arsip";
 
-const DASHBOARD_LIMIT = 8;
+const DEFAULT_DASHBOARD_LIMIT = 5;
 const DETAIL_PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 
-type DeleteTarget =
-  | { type: "single"; record: ArchiveItem }
-  | { type: "bulk"; ids: number[] };
+function formatPercentCaption(part: number, total: number): string {
+  if (total <= 0) return "0,00% dari total";
+  const pct = (part / total) * 100;
+  return `${pct.toLocaleString("id-ID", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}% dari total`;
+}
+
+function formatSyncTimestamp(iso?: string): string {
+  if (!iso) return "Tersinkronisasi";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Tersinkronisasi";
+  const datePart = new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+  const timePart = new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .format(date)
+    .replace(".", ":");
+  return `${datePart}, ${timePart} WIB`;
+}
 
 export default function DashboardView({
   records,
   stats,
+  updatedAt,
   mode = "dashboard",
+  initialCategory = "ALL",
+  initialStatus = "ALL",
   isAdmin = false,
   canAddPegawai = false,
   dataVersion = 0,
   onSelect,
   onSearchRecords,
   onDataMutated,
+  onOpenDetailWithFilter,
   onNavigate,
   onNotify,
 }: {
@@ -44,6 +84,8 @@ export default function DashboardView({
   stats: ArsipStats;
   updatedAt?: string;
   mode?: "dashboard" | "detail";
+  initialCategory?: CategoryFilter;
+  initialStatus?: StatusFilter;
   selectedRecord?: ArchiveItem | null;
   isAdmin?: boolean;
   canAddPegawai?: boolean;
@@ -51,16 +93,22 @@ export default function DashboardView({
   onSelect: (record: ArchiveItem) => void;
   onSearchRecords: RecordSearch;
   onDataMutated?: () => void;
+  onOpenDetailWithFilter?: (preset: DetailFilterPreset) => void;
   onNavigate: (view: ViewId) => void;
   onNotify: (message: string, tone?: "default" | "error") => void;
 }) {
   const isDetail = mode === "detail";
-  const pageSize = isDetail ? DETAIL_PAGE_SIZE : DASHBOARD_LIMIT;
   const canDelete = isAdmin;
+
+  const [dashboardPageSize, setDashboardPageSize] = useState(
+    DEFAULT_DASHBOARD_LIMIT,
+  );
+  const pageSize = isDetail ? DETAIL_PAGE_SIZE : dashboardPageSize;
 
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebounce(query, SEARCH_DEBOUNCE_MS);
-  const [category, setCategory] = useState<CategoryFilter>("ALL");
+  const [category, setCategory] = useState<CategoryFilter>(initialCategory);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialStatus);
   const [page, setPage] = useState(1);
   const [retryToken, setRetryToken] = useState(0);
 
@@ -78,8 +126,7 @@ export default function DashboardView({
   const [detailModalRecord, setDetailModalRecord] =
     useState<ArchiveItem | null>(null);
 
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ArchiveItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
@@ -99,6 +146,7 @@ export default function DashboardView({
       page,
       pageSize,
       controller.signal,
+      statusFilter,
     )
       .then((result) => {
         if (!active || controller.signal.aborted) return;
@@ -137,13 +185,13 @@ export default function DashboardView({
     page,
     pageSize,
     retryToken,
+    statusFilter,
   ]);
 
   function handleQueryChange(nextValue: string) {
     setSearching(true);
     setFetchError("");
     setQuery(nextValue);
-    setSelectedIds([]);
     setPage(1);
   }
 
@@ -151,7 +199,6 @@ export default function DashboardView({
     setSearching(query !== "");
     setFetchError("");
     setQuery("");
-    setSelectedIds([]);
     setPage(1);
     searchInputRef.current?.focus();
   }
@@ -161,17 +208,36 @@ export default function DashboardView({
     setSearching(true);
     setFetchError("");
     setCategory(nextCategory);
-    setSelectedIds([]);
+    setPage(1);
+  }
+
+  function handleApplyDashboardSearch(
+    nextQuery: string,
+    nextCategory: CategoryFilter,
+  ) {
+    setSearching(true);
+    setFetchError("");
+    setQuery(nextQuery);
+    setCategory(nextCategory);
+    setPage(1);
+  }
+
+  function handleClearStatus() {
+    if (statusFilter === "ALL") return;
+    setSearching(true);
+    setFetchError("");
+    setStatusFilter("ALL");
     setPage(1);
   }
 
   function handleResetFilters() {
-    const changed = query !== "" || category !== "ALL" || page !== 1;
+    const changed =
+      query !== "" || category !== "ALL" || statusFilter !== "ALL" || page !== 1;
     setSearching(changed);
     setFetchError("");
     setQuery("");
     setCategory("ALL");
-    setSelectedIds([]);
+    setStatusFilter("ALL");
     setPage(1);
     searchInputRef.current?.focus();
   }
@@ -179,8 +245,14 @@ export default function DashboardView({
   function handlePageChange(nextPage: number) {
     setSearching(true);
     setFetchError("");
-    setSelectedIds([]);
     setPage(nextPage);
+  }
+
+  function handlePageSizeChange(nextSize: number) {
+    setSearching(true);
+    setFetchError("");
+    setDashboardPageSize(nextSize);
+    setPage(1);
   }
 
   function handleOpenDetail(record: ArchiveItem) {
@@ -188,36 +260,14 @@ export default function DashboardView({
     setDetailModalRecord(record);
   }
 
-  function handleToggleSelect(id: number) {
-    setSelectedIds((current) =>
-      current.includes(id)
-        ? current.filter((item) => item !== id)
-        : [...current, id],
-    );
-  }
-
-  function handleToggleSelectAll() {
-    const pageIds = resultRecords.map((record) => record.id);
-    if (pageIds.length === 0) return;
-    const allSelected = pageIds.every((id) => selectedIds.includes(id));
-    if (allSelected) {
-      setSelectedIds((current) =>
-        current.filter((id) => !pageIds.includes(id)),
-      );
-    } else {
-      setSelectedIds((current) => Array.from(new Set([...current, ...pageIds])));
-    }
+  function handleQuickPrintLabel(record: ArchiveItem) {
+    onSelect(record);
+    onNavigate("labels");
   }
 
   function openSingleDelete(record: ArchiveItem) {
     setDeleteError("");
-    setDeleteTarget({ type: "single", record });
-  }
-
-  function openBulkDelete() {
-    if (selectedIds.length === 0) return;
-    setDeleteError("");
-    setDeleteTarget({ type: "bulk", ids: [...selectedIds] });
+    setDeleteTarget(record);
   }
 
   async function handleConfirmDelete() {
@@ -226,76 +276,35 @@ export default function DashboardView({
     setDeleteError("");
 
     try {
-      if (deleteTarget.type === "single") {
-        const targetRecord = deleteTarget.record;
-        const response = await fetch(`/api/arsip/${targetRecord.id}`, {
-          method: "DELETE",
-        });
-        const result = (await response.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        if (!response.ok) {
-          throw new Error(
-            result?.error || "Gagal menghapus data pegawai. Coba lagi.",
-          );
-        }
-
-        const employeeName = targetRecord.nama || formatBendel(targetRecord.noBendel);
-        const remainingOnPage = resultRecords.filter(
-          (item) => item.id !== targetRecord.id,
-        ).length;
-
-        setDeleteTarget(null);
-        if (detailModalRecord?.id === targetRecord.id) {
-          setDetailModalRecord(null);
-        }
-        setSelectedIds((current) =>
-          current.filter((id) => id !== targetRecord.id),
+      const response = await fetch(`/api/arsip/${deleteTarget.id}`, {
+        method: "DELETE",
+      });
+      const result = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!response.ok) {
+        throw new Error(
+          result?.error || "Gagal menghapus data pegawai. Coba lagi.",
         );
-        onNotify(`Data ${employeeName} berhasil dihapus.`);
-        onDataMutated?.();
-        setSearching(true);
-        if (remainingOnPage === 0 && page > 1) {
-          setPage((current) => Math.max(1, current - 1));
-        } else {
-          setRetryToken((count) => count + 1);
-        }
+      }
+
+      const employeeName =
+        deleteTarget.nama || formatBendel(deleteTarget.noBendel);
+      const remainingOnPage = resultRecords.filter(
+        (item) => item.id !== deleteTarget.id,
+      ).length;
+
+      setDeleteTarget(null);
+      if (detailModalRecord?.id === deleteTarget.id) {
+        setDetailModalRecord(null);
+      }
+      onNotify(`Data ${employeeName} berhasil dihapus.`);
+      onDataMutated?.();
+      setSearching(true);
+      if (remainingOnPage === 0 && page > 1) {
+        setPage((current) => Math.max(1, current - 1));
       } else {
-        const targetIds = deleteTarget.ids;
-        const response = await fetch("/api/arsip", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ids: targetIds }),
-        });
-        const result = (await response.json().catch(() => null)) as {
-          error?: string;
-          deletedCount?: number;
-        } | null;
-        if (!response.ok) {
-          throw new Error(
-            result?.error || "Gagal menghapus data pegawai yang dipilih.",
-          );
-        }
-
-        const deletedCount = result?.deletedCount ?? targetIds.length;
-        const deletedSet = new Set(targetIds);
-        const remainingOnPage = resultRecords.filter(
-          (item) => !deletedSet.has(item.id),
-        ).length;
-
-        setDeleteTarget(null);
-        if (detailModalRecord && deletedSet.has(detailModalRecord.id)) {
-          setDetailModalRecord(null);
-        }
-        setSelectedIds([]);
-        onNotify(`${deletedCount} data berhasil dihapus.`);
-        onDataMutated?.();
-        setSearching(true);
-        if (remainingOnPage === 0 && page > 1) {
-          setPage((current) => Math.max(1, current - 1));
-        } else {
-          setRetryToken((count) => count + 1);
-        }
+        setRetryToken((count) => count + 1);
       }
     } catch (error) {
       const message =
@@ -309,116 +318,163 @@ export default function DashboardView({
     }
   }
 
-  const confirmTitle =
-    deleteTarget?.type === "bulk"
-      ? `Hapus ${deleteTarget.ids.length} data pegawai?`
-      : "Hapus data pegawai?";
-
-  const confirmDescription =
-    deleteTarget?.type === "single"
-      ? `Data ${deleteTarget.record.nama || "pegawai"} (${formatBendel(deleteTarget.record.noBendel)}) akan dihapus permanen dari arsip dan dicatat di log audit. Tindakan ini tidak dapat dibatalkan.`
-      : deleteTarget?.type === "bulk"
-        ? `Hapus ${deleteTarget.ids.length} data pegawai yang dipilih? Tindakan ini tidak dapat dibatalkan.`
-        : "";
+  const confirmDescription = deleteTarget
+    ? `Data ${deleteTarget.nama || "pegawai"} (${formatBendel(deleteTarget.noBendel)}) akan dihapus permanen dari arsip dan dicatat di log audit. Tindakan ini tidak dapat dibatalkan.`
+    : "";
 
   return (
-    <div className="animate-content-enter space-y-6">
+    <div className="animate-content-enter space-y-4">
       <PageHeader
-        eyebrow={isDetail ? "DATA KEPEGAWAIAN" : "RINGKASAN ARSIP"}
-        title={isDetail ? "Detail Pegawai & Locator" : "Beranda / Dashboard"}
+        eyebrow={isDetail ? "DATA KEPEGAWAIAN" : undefined}
+        title={isDetail ? "Detail Pegawai" : "Overview"}
+        accentTitle={isDetail ? "& Locator" : "Dashboard"}
         subtitle={
           isDetail
             ? "Pilih pegawai untuk meninjau profil, kategori, dan detail arsip."
-            : "Ringkasan data arsip kepegawaian."
+            : "Ringkasan pengelolaan arsip kepegawaian di lingkungan DJPT."
         }
         action={
           isDetail && canAddPegawai ? (
             <Link
               href="/pegawai/tambah"
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#0B2447] px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-[#123463] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B2447] focus-visible:ring-offset-2 sm:w-auto"
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#22B55C] to-[#15803D] px-5 py-2.5 text-sm font-bold text-white shadow-[0_6px_16px_rgba(22,163,74,0.28)] transition duration-150 hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A] focus-visible:ring-offset-2"
             >
               <UserPlus className="h-4 w-4" />
               <span>Tambah Pegawai</span>
             </Link>
+          ) : !isDetail ? (
+            <div className="flex items-center gap-2.5 rounded-2xl border border-[#DCE6F5] bg-white px-4 py-2 shadow-xs">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#DCFCE7] text-[#16A34A]">
+                <RefreshCw className="h-4 w-4" />
+              </span>
+              <div className="leading-tight">
+                <p className="text-[10.5px] font-semibold text-[#60728D]">
+                  Sinkronisasi Data Terakhir
+                </p>
+                <p className="text-xs font-bold text-[#08204D]">
+                  {formatSyncTimestamp(updatedAt)}
+                </p>
+              </div>
+              <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
+            </div>
           ) : undefined
         }
       />
 
-      {!isDetail && (
-        <section
-          aria-label="Statistik arsip kepegawaian"
-          className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
-        >
-          <StatCard
-            title="Total Arsip Pegawai (Bendel)"
-            value={stats.total}
-            caption="Record terindeks"
-            icon={Archive}
-            tone="blue"
+      {!isDetail ? (
+        <>
+          <section
+            aria-label="Statistik arsip kepegawaian"
+            className="grid grid-cols-5 gap-3.5"
+          >
+            <StatCard
+              title="Total Arsip Pegawai (Bendel)"
+              value={stats.total}
+              caption="Indexed Archive Records"
+              icon={Archive}
+              tone="blue"
+            />
+            <StatCard
+              title="Arsip Lengkap"
+              value={stats.lengkap}
+              caption={formatPercentCaption(stats.lengkap, stats.total)}
+              icon={ShieldCheck}
+              tone="purple"
+            />
+            <StatCard
+              title="Pegawai PNS"
+              value={stats.pns}
+              caption={formatPercentCaption(stats.pns, stats.total)}
+              icon={Users}
+              tone="gold"
+            />
+            <StatCard
+              title="PPPK Penuh Waktu"
+              value={stats.pppkPenuhWaktu}
+              caption={formatPercentCaption(stats.pppkPenuhWaktu, stats.total)}
+              icon={Briefcase}
+              tone="green"
+            />
+            <StatCard
+              title="PPPK Paruh Waktu"
+              value={stats.pppkParuhWaktu}
+              caption={formatPercentCaption(stats.pppkParuhWaktu, stats.total)}
+              icon={Briefcase}
+              tone="red"
+            />
+          </section>
+
+          <AnalyticsRow
+            stats={stats}
+            onSelectFilter={(preset) => onOpenDetailWithFilter?.(preset)}
           />
-          <StatCard
-            title="Pegawai PNS"
-            value={stats.pns}
-            caption="Kategori dari API arsip"
-            icon={Users}
-            tone="blue"
+
+          <DashboardSearchSection
+            records={resultRecords}
+            loading={searching}
+            error={fetchError}
+            query={query}
+            category={category}
+            page={page}
+            pageSize={pageSize}
+            totalFiltered={totalFiltered}
+            totalPages={totalPages}
+            canAddPegawai={canAddPegawai}
+            canDelete={canDelete}
+            onApplySearch={handleApplyDashboardSearch}
+            onCategoryChange={handleSelectCategory}
+            onReset={handleResetFilters}
+            onPageChange={handlePageChange}
+            onPageSizeChange={handlePageSizeChange}
+            onOpenDetail={handleOpenDetail}
+            onQuickPrintLabel={handleQuickPrintLabel}
+            onDeleteRecord={canDelete ? openSingleDelete : undefined}
+            onNavigate={onNavigate}
+            onRetry={() => {
+              setSearching(true);
+              setFetchError("");
+              setRetryToken((count) => count + 1);
+            }}
           />
-          <StatCard
-            title="PPPK Penuh Waktu"
-            value={stats.pppkPenuhWaktu}
-            caption="Font Biru Excel"
-            icon={Briefcase}
-            tone="gold"
-            captionClassName="text-[#1D5FE0]"
+        </>
+      ) : (
+        <>
+          <SearchFilterCard
+            inputRef={searchInputRef}
+            query={query}
+            onQueryChange={handleQueryChange}
+            onClearQuery={handleClearQuery}
+            category={category}
+            status={statusFilter}
+            onSelectCategory={handleSelectCategory}
+            onClearStatus={handleClearStatus}
+            onReset={handleResetFilters}
+            ribbonTitle="Pencarian & Filter Direktori Pegawai"
           />
-          <StatCard
-            title="PPPK Paruh Waktu"
-            value={stats.pppkParuhWaktu}
-            caption="Font Merah Excel"
-            icon={Briefcase}
-            tone="red"
-            valueClassName="text-[#D61F26]"
-            captionClassName="text-[#D61F26]"
+
+          <ArsipTable
+            title="Daftar Arsip Pegawai Terbaru"
+            records={resultRecords}
+            loading={searching}
+            error={fetchError}
+            variant="detail"
+            page={page}
+            pageSize={pageSize}
+            totalFiltered={totalFiltered}
+            totalPages={totalPages}
+            canDelete={canDelete}
+            onDeleteRecord={openSingleDelete}
+            onPageChange={handlePageChange}
+            onOpenDetail={handleOpenDetail}
+            onResetFilters={handleResetFilters}
+            onRetry={() => {
+              setSearching(true);
+              setFetchError("");
+              setRetryToken((count) => count + 1);
+            }}
           />
-        </section>
+        </>
       )}
-
-      <SearchFilterCard
-        inputRef={searchInputRef}
-        query={query}
-        onQueryChange={handleQueryChange}
-        onClearQuery={handleClearQuery}
-        category={category}
-        onSelectCategory={handleSelectCategory}
-        onReset={handleResetFilters}
-      />
-
-      <ArsipTable
-        title="Daftar Arsip Pegawai Terbaru"
-        records={resultRecords}
-        loading={searching}
-        error={fetchError}
-        variant={isDetail ? "detail" : "dashboard"}
-        page={page}
-        pageSize={pageSize}
-        totalFiltered={totalFiltered}
-        totalPages={totalPages}
-        canDelete={canDelete}
-        selectedIds={selectedIds}
-        onToggleSelect={handleToggleSelect}
-        onToggleSelectAll={handleToggleSelectAll}
-        onClearSelection={() => setSelectedIds([])}
-        onDeleteRecord={openSingleDelete}
-        onDeleteSelected={openBulkDelete}
-        onPageChange={handlePageChange}
-        onOpenDetail={handleOpenDetail}
-        onResetFilters={handleResetFilters}
-        onRetry={() => {
-          setSearching(true);
-          setFetchError("");
-          setRetryToken((count) => count + 1);
-        }}
-      />
 
       {detailModalRecord && (
         <EmployeeDetailModal
@@ -434,17 +490,12 @@ export default function DashboardView({
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title={confirmTitle}
+        title="Hapus data pegawai?"
         description={confirmDescription}
         confirmLabel="Ya, hapus"
         cancelLabel="Batal"
         loading={deleting}
         error={deleteError}
-        requireConfirmText={
-          deleteTarget?.type === "bulk" && deleteTarget.ids.length >= 5
-            ? "HAPUS"
-            : undefined
-        }
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => {
           setDeleteError("");

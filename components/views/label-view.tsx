@@ -36,12 +36,13 @@ export default function LabelView({
     <div className="animate-content-enter">
       <PageHeader
         eyebrow="DOKUMEN FISIK"
-        title="Cetak Label SIK"
+        title="Cetak Label"
+        accentTitle="SIK"
         subtitle="Pilih pegawai untuk meninjau label sebelum dicetak."
       />
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        <Card className="p-6 sm:p-7 lg:col-span-5">
+      <div className="grid grid-cols-12 items-start gap-6">
+        <Card className="col-span-5 p-7">
           <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[#0B2447]">
             PILIH PEGAWAI
           </h2>
@@ -74,7 +75,7 @@ export default function LabelView({
           </Button>
         </Card>
 
-        <Card className="p-6 sm:p-7 lg:col-span-7">
+        <Card className="col-span-7 p-7">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6B7A90]">
               PRINT PREVIEW

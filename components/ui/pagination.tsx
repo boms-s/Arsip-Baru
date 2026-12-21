@@ -41,7 +41,7 @@ export function Pagination({
         type="button"
         disabled={disabled || safePage <= 1}
         onClick={() => onPageChange(safePage - 1)}
-        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5EAF2] bg-white px-3.5 py-2 text-sm font-medium text-[#0B2447] transition duration-150 hover:bg-[#F5F7FB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FE0] disabled:cursor-not-allowed disabled:opacity-45"
+        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#DCE6F5] bg-white px-3 py-1.5 text-xs font-semibold text-[#08204D] transition duration-150 hover:bg-[#EEF4FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D63ED] disabled:cursor-not-allowed disabled:opacity-45"
       >
         <ChevronLeft className="h-4 w-4" />
         <span>Sebelumnya</span>
@@ -52,7 +52,7 @@ export function Pagination({
           <span
             key={`ellipsis-${idx}`}
             aria-hidden="true"
-            className="flex h-10 min-w-[32px] items-center justify-center px-1 text-sm font-medium text-[#6B7A90]"
+            className="flex h-9 min-w-[28px] items-center justify-center px-1 text-xs font-semibold text-[#60728D]"
           >
             &hellip;
           </span>
@@ -63,10 +63,10 @@ export function Pagination({
             disabled={disabled}
             aria-current={item === safePage ? "page" : undefined}
             onClick={() => onPageChange(item)}
-            className={`flex h-10 min-w-[40px] items-center justify-center rounded-xl border px-3 text-sm font-semibold transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FE0] ${
+            className={`flex h-9 min-w-[36px] items-center justify-center rounded-xl border px-2.5 text-xs font-bold transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D63ED] ${
               item === safePage
-                ? "border-[#0B2447] bg-[#0B2447] text-white shadow-xs"
-                : "border-[#E5EAF2] bg-white text-[#0B2447] hover:bg-[#F5F7FB]"
+                ? "border-[#1D63ED] bg-gradient-to-b from-[#2470FA] to-[#1551CC] text-white shadow-[0_4px_10px_rgba(29,99,237,0.3)]"
+                : "border-[#DCE6F5] bg-white text-[#08204D] hover:bg-[#EEF4FC]"
             }`}
           >
             {item}
@@ -78,7 +78,7 @@ export function Pagination({
         type="button"
         disabled={disabled || safePage >= safeTotal}
         onClick={() => onPageChange(safePage + 1)}
-        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E5EAF2] bg-white px-3.5 py-2 text-sm font-medium text-[#0B2447] transition duration-150 hover:bg-[#F5F7FB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FE0] disabled:cursor-not-allowed disabled:opacity-45"
+        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#DCE6F5] bg-white px-3 py-1.5 text-xs font-semibold text-[#08204D] transition duration-150 hover:bg-[#EEF4FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D63ED] disabled:cursor-not-allowed disabled:opacity-45"
       >
         <span>Berikutnya</span>
         <ChevronRight className="h-4 w-4" />
