@@ -1,6 +1,13 @@
 "use client";
 
-import { AlertCircle, Info, Search, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  Download,
+  Info,
+  LoaderCircle,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CategoryBadge } from "@/components/ui/badge";
@@ -23,6 +30,8 @@ export function ArsipTable({
   totalPages = 1,
   canDelete = false,
   onDeleteRecord,
+  onExport,
+  exportBusy = false,
   onPageChange,
   onOpenDetail,
   onResetFilters,
@@ -39,6 +48,8 @@ export function ArsipTable({
   totalPages?: number;
   canDelete?: boolean;
   onDeleteRecord?: (record: ArchiveItem) => void;
+  onExport?: () => void;
+  exportBusy?: boolean;
   onPageChange?: (nextPage: number) => void;
   onOpenDetail: (record: ArchiveItem) => void;
   onResetFilters?: () => void;
@@ -68,6 +79,21 @@ export function ArsipTable({
             </span>
           ) : null}
         </div>
+        {isDetail && onExport ? (
+          <button
+            type="button"
+            onClick={onExport}
+            disabled={exportBusy}
+            className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[#0B2545] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#153A65] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {exportBusy ? (
+              <LoaderCircle className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            Ekspor (.xlsx)
+          </button>
+        ) : null}
       </div>
 
       {error ? (

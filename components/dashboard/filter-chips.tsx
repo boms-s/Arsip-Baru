@@ -23,16 +23,26 @@ const STATUS_STYLES: Record<Exclude<StatusFilter, "ALL">, string> = {
   perlu_cek: "border-[#FECACA] bg-[#FEE2E2] text-[#B91C1C]",
 };
 
+const STATUS_QUICK_OPTIONS: Array<{
+  value: Exclude<StatusFilter, "ALL" | "lengkap">;
+  label: string;
+}> = [
+  { value: "tanpa_nip", label: "Tanpa NIP" },
+  { value: "perlu_cek", label: "Perlu Cek" },
+];
+
 export function FilterChips({
   activeCategory,
   activeStatus = "ALL",
   onSelectCategory,
+  onSelectStatus,
   onClearStatus,
   onReset,
 }: {
   activeCategory: CategoryFilter;
   activeStatus?: StatusFilter;
   onSelectCategory: (value: CategoryFilter) => void;
+  onSelectStatus?: (value: Exclude<StatusFilter, "ALL" | "lengkap">) => void;
   onClearStatus?: () => void;
   onReset: () => void;
 }) {
@@ -54,6 +64,25 @@ export function FilterChips({
                 active
                   ? "border-[#1D63ED] bg-gradient-to-b from-[#2470FA] to-[#1551CC] text-white shadow-[0_4px_10px_rgba(29,99,237,0.28)]"
                   : "border-[#DCE6F5] bg-white text-[#08204D] hover:border-[#93C5FD] hover:bg-[#EFF6FF]"
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+
+        {STATUS_QUICK_OPTIONS.map((option) => {
+          const active = activeStatus === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onSelectStatus?.(option.value)}
+              className={`min-h-[38px] rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                active
+                  ? STATUS_STYLES[option.value]
+                  : "border-[#DCE6F5] bg-white text-[#08204D] hover:bg-[#EFF6FF]"
               }`}
             >
               {option.label}

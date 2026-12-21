@@ -23,6 +23,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import {
   formatBendel,
   type ArchiveItem,
+  type ArsipFieldFilters,
   type CategoryFilter,
   type DetailFilterPreset,
   type RecordSearch,
@@ -30,6 +31,7 @@ import {
   type ViewId,
 } from "@/components/arsip-types";
 import type { ArsipStats } from "@/lib/arsip";
+import { triggerArsipExport } from "@/lib/arsip-export-client";
 
 const DEFAULT_DASHBOARD_LIMIT = 5;
 const DETAIL_PAGE_SIZE = 10;
@@ -108,9 +110,11 @@ export default function DashboardView({
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebounce(query, SEARCH_DEBOUNCE_MS);
   const [category, setCategory] = useState<CategoryFilter>(initialCategory);
+  const [fieldFilters, setFieldFilters] = useState<ArsipFieldFilters>({});
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialStatus);
   const [page, setPage] = useState(1);
   const [retryToken, setRetryToken] = useState(0);
+  const [exportBusy, setExportBusy] = useState(false);
 
   const [resultRecords, setResultRecords] = useState<ArchiveItem[]>(
     records.slice(0, pageSize),
@@ -147,6 +151,7 @@ export default function DashboardView({
       pageSize,
       controller.signal,
       statusFilter,
+      fieldFilters,
     )
       .then((result) => {
         if (!active || controller.signal.aborted) return;
@@ -180,6 +185,7 @@ export default function DashboardView({
     category,
     dataVersion,
     debouncedQuery,
+    fieldFilters,
     onNotify,
     onSearchRecords,
     page,
@@ -212,12 +218,12 @@ export default function DashboardView({
   }
 
   function handleApplyDashboardSearch(
-    nextQuery: string,
+    nextFilters: ArsipFieldFilters,
     nextCategory: CategoryFilter,
   ) {
     setSearching(true);
     setFetchError("");
-    setQuery(nextQuery);
+    setFieldFilters(nextFilters);
     setCategory(nextCategory);
     setPage(1);
   }
@@ -230,12 +236,58 @@ export default function DashboardView({
     setPage(1);
   }
 
+  function handleSelectStatus(
+    nextStatus: Exclude<StatusFilter, "ALL" | "lengkap">,
+  ) {
+    setSearching(true);
+    setFetchError("");
+    setStatusFilter(nextStatus);
+    setPage(1);
+  }
+
+  async function handleExportCurrentFilter() {
+    setExportBusy(true);
+    try {
+      const kategori =
+        category === "PNS"
+          ? "pns"
+          : category === "PPPK"
+            ? "pppk"
+            : category === "PENUH_WAKTU"
+              ? "pppk_penuh"
+              : category === "PARUH_WAKTU"
+                ? "pppk_paruh"
+                : "all";
+      await triggerArsipExport({
+        kategori,
+        status:
+          statusFilter === "lengkap" || statusFilter === "ALL"
+            ? "all"
+            : statusFilter,
+        q: query.trim(),
+      });
+      onNotify("Ekspor Excel berhasil diunduh.");
+    } catch (error) {
+      onNotify(
+        error instanceof Error ? error.message : "Ekspor Excel gagal.",
+        "error",
+      );
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
   function handleResetFilters() {
     const changed =
-      query !== "" || category !== "ALL" || statusFilter !== "ALL" || page !== 1;
+      query !== "" ||
+      Object.values(fieldFilters).some(Boolean) ||
+      category !== "ALL" ||
+      statusFilter !== "ALL" ||
+      page !== 1;
     setSearching(changed);
     setFetchError("");
     setQuery("");
+    setFieldFilters({});
     setCategory("ALL");
     setStatusFilter("ALL");
     setPage(1);
@@ -413,7 +465,7 @@ export default function DashboardView({
             records={resultRecords}
             loading={searching}
             error={fetchError}
-            query={query}
+            fieldFilters={fieldFilters}
             category={category}
             page={page}
             pageSize={pageSize}
@@ -447,6 +499,7 @@ export default function DashboardView({
             category={category}
             status={statusFilter}
             onSelectCategory={handleSelectCategory}
+            onSelectStatus={handleSelectStatus}
             onClearStatus={handleClearStatus}
             onReset={handleResetFilters}
             ribbonTitle="Pencarian & Filter Direktori Pegawai"
@@ -464,6 +517,8 @@ export default function DashboardView({
             totalPages={totalPages}
             canDelete={canDelete}
             onDeleteRecord={openSingleDelete}
+            onExport={() => void handleExportCurrentFilter()}
+            exportBusy={exportBusy}
             onPageChange={handlePageChange}
             onOpenDetail={handleOpenDetail}
             onResetFilters={handleResetFilters}

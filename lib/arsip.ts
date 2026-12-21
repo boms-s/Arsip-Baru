@@ -286,25 +286,92 @@ async function loadArsipStats(): Promise<ArsipStats> {
 
 export interface ArsipQuery {
   query: string;
+  nama?: string;
+  nip?: string;
+  noBendel?: string;
+  bendelFrom?: string;
+  bendelTo?: string;
   kategori: "ALL" | "PNS" | "PPPK";
   pppkType?: "PENUH_WAKTU" | "PARUH_WAKTU";
-  status: "ALL" | StatusDataArsip;
+  status: "ALL" | StatusDataArsip | "bermasalah";
   page: number;
   limit: number;
+  sort?: "bendel_asc" | "bendel_desc" | "nama_asc" | "nama_desc";
 }
 
-export async function queryArsipRecords(input: ArsipQuery): Promise<{
-  items: ArsipRecord[];
-  totalFiltered: number;
-}> {
-  await ensureLegacyEmployeesSeeded();
-  const client = getSupabaseAdminClient();
+interface ArsipFilterBuilder<T> {
+  ilike(column: string, pattern: string): T;
+  eq(column: string, value: unknown): T;
+  gte(column: string, value: number): T;
+  lte(column: string, value: number): T;
+  or(filters: string): T;
+}
+
+function applyArsipFilters<T extends ArsipFilterBuilder<T>>(
+  query: T,
+  input: ArsipQuery,
+): T {
+  let filtered = query;
+  const nama = input.nama?.trim();
+  const nip = input.nip?.trim();
+  const noBendel = input.noBendel?.trim();
+  const bendelFrom = Number(input.bendelFrom);
+  const bendelTo = Number(input.bendelTo);
+
+  if (nama) filtered = filtered.ilike("nama", `%${nama}%`);
+  if (nip) filtered = filtered.ilike("nip", `%${nip}%`);
+  if (noBendel) {
+    const exactBendel = noBendel.match(
+      /^(?:no\.?\s*)?bendel[\s\-:#]*(\d+)$/i,
+    )?.[1];
+    const numericBendel =
+      exactBendel ?? (/^\d+$/.test(noBendel) ? noBendel : null);
+    if (numericBendel && Number.isSafeInteger(Number(numericBendel))) {
+      filtered = filtered.eq("no_bendel_sort", Number(numericBendel));
+    } else {
+      filtered = filtered.ilike("no_bendel", `%${noBendel}%`);
+    }
+    if (
+      input.bendelFrom?.trim() &&
+      Number.isSafeInteger(bendelFrom) &&
+      bendelFrom >= 1
+    ) {
+      filtered = filtered.gte("no_bendel_sort", bendelFrom);
+    }
+    if (
+      input.bendelTo?.trim() &&
+      Number.isSafeInteger(bendelTo) &&
+      bendelTo >= 1
+    ) {
+      filtered = filtered.lte("no_bendel_sort", bendelTo);
+    }
+  }
+
+  if (input.kategori !== "ALL") {
+    filtered = filtered.eq("kategori", input.kategori);
+  }
+  if (input.pppkType) {
+    filtered = filtered.eq("pppk_type", input.pppkType);
+  }
+  if (input.status !== "ALL") {
+    if (input.status === "bermasalah") {
+      filtered = filtered.or(
+        "status_data.eq.tanpa_nip,status_data.eq.perlu_cek",
+      );
+    } else {
+      filtered = filtered.eq("status_data", input.status);
+    }
+  }
+
   const search = input.query.trim();
-  const searchClauses: string[] = [];
   if (search) {
-    const bendelMatch = search.match(/^(?:no\.?\s*)?bendel[\s\-:#]*(\d+)$/i);
-    const exactBendel = bendelMatch?.[1] ?? (/^\d+$/.test(search) ? search : null);
+    const bendelMatch = search.match(
+      /^(?:no\.?\s*)?bendel[\s\-:#]*(\d+)$/i,
+    );
+    const exactBendel =
+      bendelMatch?.[1] ?? (/^\d+$/.test(search) ? search : null);
     const safeText = search.replace(/[^\p{L}\p{N}\s-]/gu, "").trim();
+    const searchClauses: string[] = [];
     if (safeText) {
       searchClauses.push(
         `full_name.ilike.%${safeText}%`,
@@ -316,8 +383,22 @@ export async function queryArsipRecords(input: ArsipQuery): Promise<{
     if (exactBendel && Number.isSafeInteger(Number(exactBendel))) {
       searchClauses.push(`no_bendel_sort.eq.${Number(exactBendel)}`);
     }
-    if (searchClauses.length === 0) return { items: [], totalFiltered: 0 };
+    if (searchClauses.length > 0) {
+      filtered = filtered.or(searchClauses.join(","));
+    } else {
+      filtered = filtered.eq("no_bendel_sort", -1);
+    }
   }
+
+  return filtered;
+}
+
+export async function queryArsipRecords(input: ArsipQuery): Promise<{
+  items: ArsipRecord[];
+  totalFiltered: number;
+}> {
+  await ensureLegacyEmployeesSeeded();
+  const client = getSupabaseAdminClient();
 
   const from = (input.page - 1) * input.limit;
   const to = from + input.limit - 1;
@@ -325,20 +406,20 @@ export async function queryArsipRecords(input: ArsipQuery): Promise<{
   let totalFiltered = 0;
   for (let offset = from; offset <= to; offset += PAGE_SIZE) {
     const end = Math.min(offset + PAGE_SIZE - 1, to);
+    const sort = input.sort ?? "bendel_asc";
+    const sortColumn =
+      sort === "nama_asc" || sort === "nama_desc"
+        ? "full_name"
+        : "no_bendel_sort";
+    const ascending = sort === "bendel_asc" || sort === "nama_asc";
     let query = client
       .from("employees")
       .select(EMPLOYEE_SELECT, { count: "exact" })
-      .order("no_bendel_sort", { ascending: true, nullsFirst: false });
-    if (input.kategori !== "ALL") {
-      query = query.eq("kategori", input.kategori);
-    }
-    if (input.pppkType) {
-      query = query.eq("pppk_type", input.pppkType);
-    }
-    if (input.status !== "ALL") {
-      query = query.eq("status_data", input.status);
-    }
-    if (searchClauses.length > 0) query = query.or(searchClauses.join(","));
+      .order(sortColumn, {
+        ascending,
+        nullsFirst: false,
+      });
+    query = applyArsipFilters(query, input);
 
     const { data, error, count } = await query.range(offset, end);
     if (error) throwDatabaseError("Gagal mencari data pegawai", error);

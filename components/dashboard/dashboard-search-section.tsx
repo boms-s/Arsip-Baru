@@ -25,6 +25,7 @@ import {
   formatBendel,
   formatNumber,
   type ArchiveItem,
+  type ArsipFieldFilters,
   type CategoryFilter,
   type ViewId,
 } from "@/components/arsip-types";
@@ -87,7 +88,7 @@ export function DashboardSearchSection({
   records,
   loading,
   error,
-  query,
+  fieldFilters,
   category,
   page,
   pageSize,
@@ -109,7 +110,7 @@ export function DashboardSearchSection({
   records: ArchiveItem[];
   loading: boolean;
   error: string;
-  query: string;
+  fieldFilters: ArsipFieldFilters;
   category: CategoryFilter;
   page: number;
   pageSize: number;
@@ -117,7 +118,10 @@ export function DashboardSearchSection({
   totalPages: number;
   canAddPegawai: boolean;
   canDelete: boolean;
-  onApplySearch: (nextQuery: string, nextCategory: CategoryFilter) => void;
+  onApplySearch: (
+    nextFilters: ArsipFieldFilters,
+    nextCategory: CategoryFilter,
+  ) => void;
   onCategoryChange: (nextCategory: CategoryFilter) => void;
   onReset: () => void;
   onPageChange: (nextPage: number) => void;
@@ -128,23 +132,14 @@ export function DashboardSearchSection({
   onNavigate: (view: ViewId) => void;
   onRetry: () => void;
 }) {
-  const [nameInput, setNameInput] = useState(query);
-  const [nipInput, setNipInput] = useState("");
-  const [bendelInput, setBendelInput] = useState("");
-
   const safePage = Math.min(Math.max(1, page), Math.max(1, totalPages));
 
   function handleFilterSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const combined =
-      nipInput.trim() || bendelInput.trim() || nameInput.trim();
-    onApplySearch(combined, category);
+    onApplySearch(fieldFilters, category);
   }
 
   function handleResetAll() {
-    setNameInput("");
-    setNipInput("");
-    setBendelInput("");
     onReset();
   }
 
@@ -234,15 +229,12 @@ export function DashboardSearchSection({
               <input
                 id="dash-filter-nama"
                 type="text"
-                value={nameInput}
+                value={fieldFilters.nama ?? ""}
                 onChange={(event) => {
-                  const val = event.target.value;
-                  setNameInput(val);
-                  if (val) {
-                    setNipInput("");
-                    setBendelInput("");
-                  }
-                  onApplySearch(val, category);
+                  onApplySearch(
+                    { ...fieldFilters, nama: event.target.value },
+                    category,
+                  );
                 }}
                 placeholder="Masukkan nama..."
                 className="h-9 w-full rounded-lg border border-[#D4E0F2] bg-white px-2.5 text-xs text-[#08204D] outline-none transition placeholder:text-[#94A3B8] focus:border-[#1D63ED] focus:ring-2 focus:ring-[#1D63ED]/15"
@@ -260,15 +252,12 @@ export function DashboardSearchSection({
                 id="dash-filter-nip"
                 type="text"
                 inputMode="numeric"
-                value={nipInput}
+                value={fieldFilters.nip ?? ""}
                 onChange={(event) => {
-                  const val = event.target.value;
-                  setNipInput(val);
-                  if (val) {
-                    setNameInput("");
-                    setBendelInput("");
-                  }
-                  onApplySearch(val, category);
+                  onApplySearch(
+                    { ...fieldFilters, nip: event.target.value },
+                    category,
+                  );
                 }}
                 placeholder="Masukkan NIP..."
                 className="h-9 w-full rounded-lg border border-[#D4E0F2] bg-white px-2.5 font-identity text-xs text-[#08204D] outline-none transition placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#1D63ED] focus:ring-2 focus:ring-[#1D63ED]/15"
@@ -285,15 +274,12 @@ export function DashboardSearchSection({
               <input
                 id="dash-filter-bendel"
                 type="text"
-                value={bendelInput}
+                value={fieldFilters.noBendel ?? ""}
                 onChange={(event) => {
-                  const val = event.target.value;
-                  setBendelInput(val);
-                  if (val) {
-                    setNameInput("");
-                    setNipInput("");
-                  }
-                  onApplySearch(val, category);
+                  onApplySearch(
+                    { ...fieldFilters, noBendel: event.target.value },
+                    category,
+                  );
                 }}
                 placeholder="Contoh: 0001..."
                 className="h-9 w-full rounded-lg border border-[#D4E0F2] bg-white px-2.5 font-mono text-xs text-[#08204D] outline-none transition placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#1D63ED] focus:ring-2 focus:ring-[#1D63ED]/15"

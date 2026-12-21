@@ -32,8 +32,14 @@ const COLUMN_ITEMS: Array<{ key: ExportColumnKey; label: string }> = [
 ];
 
 const SORT_OPTIONS: Array<{ value: ExportSortKey; label: string }> = [
-  { value: "bendel_asc", label: "Berdasarkan No. Bendel (A-Z)" },
-  { value: "bendel_desc", label: "Berdasarkan No. Bendel (Z-A)" },
+  {
+    value: "bendel_asc",
+    label: "Berdasarkan No. Bendel (1 – Terbesar)",
+  },
+  {
+    value: "bendel_desc",
+    label: "Berdasarkan No. Bendel (Terbesar – 1)",
+  },
   { value: "nama_asc", label: "Berdasarkan Nama Pegawai (A-Z)" },
   { value: "nama_desc", label: "Berdasarkan Nama Pegawai (Z-A)" },
 ];

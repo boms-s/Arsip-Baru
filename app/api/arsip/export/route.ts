@@ -2,43 +2,30 @@ import ExcelJS from "exceljs";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestUser } from "@/lib/auth";
 import { writeAuditEntry } from "@/lib/audit";
-import { getArsipRecords } from "@/lib/arsip";
-import { compareBendelAscending } from "@/lib/bendel";
+import { queryArsipRecords, type ArsipRecord } from "@/lib/arsip";
 
-type ExportCategory = "PNS" | "PENUH_WAKTU" | "PARUH_WAKTU";
-type ExportColumnKey = "NO" | "NAMA" | "NIP" | "NO_BENDEL";
-type ExportSortKey = "bendel_asc" | "bendel_desc" | "nama_asc" | "nama_desc";
+type ExportCategory = "all" | "pns" | "pppk" | "pppk_penuh" | "pppk_paruh";
+type ExportStatus = "all" | "tanpa_nip" | "perlu_cek" | "bermasalah";
 
-const VALID_CATEGORIES = new Set<string>([
-  "ALL",
-  "PNS",
-  "PENUH_WAKTU",
-  "PARUH_WAKTU",
+const VALID_CATEGORIES = new Set<ExportCategory>([
+  "all",
+  "pns",
+  "pppk",
+  "pppk_penuh",
+  "pppk_paruh",
 ]);
-
-const VALID_COLUMNS = new Set<ExportColumnKey>([
-  "NO",
-  "NAMA",
-  "NIP",
-  "NO_BENDEL",
+const VALID_STATUSES = new Set<ExportStatus>([
+  "all",
+  "tanpa_nip",
+  "perlu_cek",
+  "bermasalah",
 ]);
-
-const VALID_SORTS = new Set<ExportSortKey>([
+const VALID_SORTS = new Set([
   "bendel_asc",
   "bendel_desc",
   "nama_asc",
   "nama_desc",
 ]);
-
-const COLUMN_DEFS: Record<
-  ExportColumnKey,
-  { header: string; key: string; width: number }
-> = {
-  NO: { header: "NO", key: "no", width: 8 },
-  NAMA: { header: "NAMA PEGAWAI", key: "nama", width: 36 },
-  NIP: { header: "NIP", key: "nip", width: 22 },
-  NO_BENDEL: { header: "NO. BENDEL", key: "noBendel", width: 16 },
-};
 
 function formatBendelCode(noBendel: number): string {
   return `BENDEL-${String(noBendel).padStart(4, "0")}`;
@@ -51,6 +38,40 @@ function formatCompactDate(date: Date): string {
   return `${year}${month}${day}`;
 }
 
+function fileNameSlug(value: string): string {
+  return value
+    .trim()
+    .toLocaleLowerCase("id-ID")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function buildFileName(
+  category: ExportCategory,
+  status: ExportStatus,
+  query: string,
+): string {
+  const categorySlug =
+    category === "pppk"
+      ? "full-pppk"
+      : category === "pppk_penuh"
+        ? "pppk-penuh"
+        : category === "pppk_paruh"
+          ? "pppk-paruh"
+          : category;
+  const statusSlug =
+    status === "bermasalah"
+      ? "semua-bermasalah"
+      : status === "all"
+        ? ""
+        : status.replace(/_/g, "-");
+  const querySlug = query ? `pencarian-${fileNameSlug(query)}` : "";
+  const parts = ["arsip-djpt", categorySlug, statusSlug, querySlug].filter(
+    Boolean,
+  );
+  return `${parts.join("-")}-${formatCompactDate(new Date())}.xlsx`;
+}
+
 export async function GET(request: NextRequest) {
   const user = await getRequestUser(request);
   if (!user) {
@@ -60,152 +81,162 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const rawCategoriesParam = request.nextUrl.searchParams.get("categories");
-  const rawLegacyCategory = request.nextUrl.searchParams.get("kategori");
-  const rawColumnsParam = request.nextUrl.searchParams.get("columns");
-  const rawSortParam = (
-    request.nextUrl.searchParams.get("sort") ?? "bendel_asc"
-  ).trim() as ExportSortKey;
+  const rawCategory = (
+    request.nextUrl.searchParams.get("kategori") ?? "all"
+  ).trim().toLocaleLowerCase("id-ID");
+  const rawCategories = request.nextUrl.searchParams.get("categories");
+  const rawStatus = (
+    request.nextUrl.searchParams.get("status") ?? "all"
+  ).trim().toLocaleLowerCase("id-ID");
+  const rawSort = (request.nextUrl.searchParams.get("sort") ?? "bendel_asc")
+    .trim()
+    .toLocaleLowerCase("id-ID");
+  const query = (request.nextUrl.searchParams.get("q") ?? "").trim();
+  const category = VALID_CATEGORIES.has(rawCategory as ExportCategory)
+    ? (rawCategory as ExportCategory)
+    : null;
+  const status = VALID_STATUSES.has(rawStatus as ExportStatus)
+    ? (rawStatus as ExportStatus)
+    : null;
+  const sort = VALID_SORTS.has(rawSort)
+    ? (rawSort as
+        | "bendel_asc"
+        | "bendel_desc"
+        | "nama_asc"
+        | "nama_desc")
+    : "bendel_asc";
 
-  if (!VALID_SORTS.has(rawSortParam)) {
+  if (!category || !status) {
     return NextResponse.json(
-      { error: "Parameter urutan ekspor tidak valid." },
+      { error: "Filter ekspor tidak valid." },
       { status: 400 },
     );
   }
 
-  let selectedCategories: ExportCategory[] | "ALL" = "ALL";
-  if (rawCategoriesParam) {
-    const tokens = rawCategoriesParam
-      .split(",")
-      .map((item) => item.trim().toUpperCase())
-      .filter(Boolean);
-    if (
-      tokens.length === 0 ||
-      tokens.some((token) => !VALID_CATEGORIES.has(token))
-    ) {
-      return NextResponse.json(
-        { error: "Kategori ekspor tidak valid." },
-        { status: 400 },
-      );
-    }
-    if (!tokens.includes("ALL")) {
-      selectedCategories = Array.from(new Set(tokens)) as ExportCategory[];
-    }
-  } else if (rawLegacyCategory) {
-    const normalized = rawLegacyCategory.trim().toUpperCase();
-    if (!VALID_CATEGORIES.has(normalized)) {
-      return NextResponse.json(
-        { error: "Kategori ekspor tidak valid." },
-        { status: 400 },
-      );
-    }
-    if (normalized !== "ALL") {
-      selectedCategories = [normalized as ExportCategory];
-    }
+  const legacyCategories = rawCategories
+    ? rawCategories
+        .split(",")
+        .map((item) => item.trim().toUpperCase())
+        .filter(Boolean)
+    : null;
+  if (
+    legacyCategories &&
+    (legacyCategories.length === 0 ||
+      legacyCategories.some(
+        (item) =>
+          !["ALL", "PNS", "PENUH_WAKTU", "PARUH_WAKTU"].includes(item),
+      ))
+  ) {
+    return NextResponse.json(
+      { error: "Filter kategori ekspor tidak valid." },
+      { status: 400 },
+    );
   }
 
-  const isCustomColumnExport = Boolean(rawColumnsParam);
-  let selectedColumns: ExportColumnKey[] = [
-    "NO",
-    "NAMA",
-    "NIP",
-    "NO_BENDEL",
-  ];
-  if (rawColumnsParam) {
-    const parsedCols = rawColumnsParam
-      .split(",")
-      .map((col) => col.trim().toUpperCase() as ExportColumnKey)
-      .filter((col) => VALID_COLUMNS.has(col));
-    if (parsedCols.length === 0) {
-      return NextResponse.json(
-        { error: "Pilih minimal satu kolom untuk diekspor." },
-        { status: 400 },
-      );
-    }
-    selectedColumns = Array.from(new Set(parsedCols));
-  }
+  const kategori =
+    category === "pns"
+      ? "PNS"
+      : category === "pppk" ||
+          category === "pppk_penuh" ||
+          category === "pppk_paruh"
+        ? "PPPK"
+        : "ALL";
+  const pppkType =
+    category === "pppk_penuh"
+      ? "PENUH_WAKTU"
+      : category === "pppk_paruh"
+        ? "PARUH_WAKTU"
+        : undefined;
 
-  const allRecords = await getArsipRecords();
-  const filtered = allRecords.filter((record) => {
-    if (selectedCategories === "ALL") return true;
-    return selectedCategories.some((cat) => {
-      if (cat === "PNS") return record.kategori === "PNS";
-      return record.kategori === "PPPK" && record.pppkType === cat;
+  try {
+    const result = await queryArsipRecords({
+      query,
+      kategori,
+      pppkType,
+      status:
+        status === "bermasalah"
+          ? "bermasalah"
+          : status === "all"
+            ? "ALL"
+            : status,
+      page: 1,
+      limit: 5000,
+      sort,
     });
-  });
+    const filteredLegacy =
+      legacyCategories && !legacyCategories.includes("ALL")
+        ? result.items.filter((record) =>
+            legacyCategories.some((legacyCategory) => {
+              if (legacyCategory === "PNS") {
+                return record.kategori === "PNS";
+              }
+              return (
+                record.kategori === "PPPK" &&
+                record.pppkType === legacyCategory
+              );
+            }),
+          )
+        : result.items;
+    const sorted = filteredLegacy;
 
-  const sorted = [...filtered].sort((a, b) => {
-    if (rawSortParam === "bendel_desc") {
-      return compareBendelAscending(b, a);
-    }
-    if (rawSortParam === "nama_asc") {
-      return (a.nama || "").localeCompare(b.nama || "", "id-ID");
-    }
-    if (rawSortParam === "nama_desc") {
-      return (b.nama || "").localeCompare(a.nama || "", "id-ID");
-    }
-    return compareBendelAscending(a, b);
-  });
-
-  const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet("Arsip Pegawai");
-
-  if (isCustomColumnExport) {
-    sheet.columns = selectedColumns.map((col) => COLUMN_DEFS[col]);
-  } else {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Arsip Pegawai");
     sheet.columns = [
       { header: "NO", key: "no", width: 8 },
-      { header: "Nama Pegawai", key: "nama", width: 36 },
+      { header: "NAMA PEGAWAI", key: "nama", width: 36 },
       { header: "NIP", key: "nip", width: 22 },
-      { header: "No. Bendel", key: "noBendel", width: 16 },
+      { header: "NO. BENDEL", key: "noBendel", width: 16 },
     ];
-  }
 
-  const headerRow = sheet.getRow(1);
-  headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
-  headerRow.fill = {
-    type: "pattern",
-    pattern: "solid",
-    fgColor: { argb: "FF0B2447" },
-  };
-  headerRow.height = 24;
-  headerRow.alignment = { vertical: "middle" };
-
-  sorted.forEach((record, index) => {
-    const rowData: Record<string, string | number> = {
-      no: index + 1,
-      nama: record.nama,
-      nip: record.nip || "-",
-      noBendel: formatBendelCode(record.noBendel),
+    const headerRow = sheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    headerRow.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF0B2447" },
     };
+    headerRow.height = 24;
+    headerRow.alignment = { vertical: "middle" };
 
-    const row = sheet.addRow(rowData);
+    sorted.forEach((record: ArsipRecord, index) => {
+      const row = sheet.addRow({
+        no: index + 1,
+        nama: record.nama,
+        nip: record.nip || "-",
+        noBendel: formatBendelCode(record.noBendel),
+      });
+      if (record.kategori === "PPPK" && record.pppkType === "PENUH_WAKTU") {
+        row.font = { color: { argb: "FF1D5FE0" } };
+      } else if (
+        record.kategori === "PPPK" &&
+        record.pppkType === "PARUH_WAKTU"
+      ) {
+        row.font = { color: { argb: "FFD61F26" } };
+      }
+    });
 
-    if (record.kategori === "PPPK" && record.pppkType === "PENUH_WAKTU") {
-      row.font = { color: { argb: "FF1D5FE0" } };
-    } else if (record.kategori === "PPPK" && record.pppkType === "PARUH_WAKTU") {
-      row.font = { color: { argb: "FFD61F26" } };
-    }
-  });
+    const output = Buffer.from(await workbook.xlsx.writeBuffer());
+    const fileName = buildFileName(category, status, query);
+    await writeAuditEntry(
+      user.username,
+      "export_excel",
+      JSON.stringify({
+        filter: { kategori: category, status, q: query },
+        count: sorted.length,
+      }),
+    );
 
-  const output = Buffer.from(await workbook.xlsx.writeBuffer());
-  const fileName = `SIAP_DJPT_Arsip_Pegawai_${formatCompactDate(new Date())}.xlsx`;
-  const auditCategory =
-    selectedCategories === "ALL" ? "ALL" : selectedCategories.join(",");
-
-  await writeAuditEntry(
-    user.username,
-    "export_excel",
-    `Ekspor ${sorted.length} data, kategori ${auditCategory}, urutan ${rawSortParam}`,
-  );
-
-  return new NextResponse(output, {
-    headers: {
-      "Content-Type":
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="${fileName}"`,
-      "Cache-Control": "no-store",
-    },
-  });
+    return new NextResponse(output, {
+      headers: {
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Ekspor Excel gagal.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }

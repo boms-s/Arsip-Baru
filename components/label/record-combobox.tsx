@@ -21,11 +21,13 @@ export default function RecordCombobox({
   selected,
   onSelect,
   onSearch,
+  searchType = "bendel",
 }: {
   inputId: string;
   selected: ArchiveItem | null;
   onSelect: (record: ArchiveItem) => void;
   onSearch: RecordSearch;
+  searchType?: "bendel" | "nama" | "nip";
 }) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
@@ -57,7 +59,21 @@ export default function RecordCombobox({
     requestController.current = controller;
 
     const timer = window.setTimeout(() => {
-      void onSearch(query, "ALL", 1, PAGE_SIZE, controller.signal)
+      const fieldFilters =
+        searchType === "nama"
+          ? { nama: query }
+          : searchType === "nip"
+            ? { nip: query }
+            : { noBendel: query };
+      void onSearch(
+        "",
+        "ALL",
+        1,
+        PAGE_SIZE,
+        controller.signal,
+        "ALL",
+        fieldFilters,
+      )
         .then((result) => {
           if (!controller.signal.aborted) {
             setSuggestions(result.records);
@@ -91,7 +107,7 @@ export default function RecordCombobox({
       requestController.current?.abort();
       requestController.current = null;
     };
-  }, [editing, onSearch, query]);
+  }, [editing, onSearch, query, searchType]);
 
   async function loadMore() {
     const nextPage = page + 1;
@@ -103,12 +119,20 @@ export default function RecordCombobox({
     setLoadingMore(true);
     setSearchError("");
     try {
+      const fieldFilters =
+        searchType === "nama"
+          ? { nama: query }
+          : searchType === "nip"
+            ? { nip: query }
+            : { noBendel: query };
       const result = await onSearch(
-        query,
+        "",
         "ALL",
         nextPage,
         PAGE_SIZE,
         controller.signal,
+        "ALL",
+        fieldFilters,
       );
       if (controller.signal.aborted) return;
       setSuggestions((current) => [...current, ...result.records]);
@@ -189,7 +213,7 @@ export default function RecordCombobox({
   }
 
   return (
-    <div className="relative mt-2">
+    <div className="relative">
       {editing ? (
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7A90]" />
       ) : null}
@@ -230,7 +254,7 @@ export default function RecordCombobox({
           resetSearchState();
         }}
         onKeyDown={handleKeyDown}
-        className={`h-12 w-full rounded-xl border border-[#E5EAF2] bg-white pr-10 text-sm font-medium text-[#0B2447] outline-none transition duration-150 placeholder:font-normal placeholder:text-[#6B7A90]/80 focus:border-[#1D5FE0] focus:ring-4 focus:ring-[#1D5FE0]/10 disabled:bg-[#F5F7FB] ${
+        className={`h-11 w-full rounded-xl border border-[#E5EAF2] bg-white pr-10 text-sm font-medium text-[#0B2447] outline-none transition duration-150 placeholder:font-normal placeholder:text-[#6B7A90]/80 focus:border-[#1D5FE0] focus:ring-4 focus:ring-[#1D5FE0]/10 disabled:bg-[#F5F7FB] ${
           editing ? "pl-10" : "pl-4"
         }`}
       />

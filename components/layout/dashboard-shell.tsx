@@ -102,13 +102,29 @@ export default function DashboardShell() {
   );
 
   const searchRecords = useCallback<RecordSearch>(
-    async (query, category, page, limit, signal, status = "ALL") => {
+    async (
+      query,
+      category,
+      page,
+      limit,
+      signal,
+      status = "ALL",
+      fieldFilters,
+    ) => {
+      const normalizedFilters = {
+        nama: fieldFilters?.nama?.trim() ?? "",
+        nip: fieldFilters?.nip?.trim() ?? "",
+        noBendel: fieldFilters?.noBendel?.trim() ?? "",
+        bendelFrom: fieldFilters?.bendelFrom?.trim() ?? "",
+        bendelTo: fieldFilters?.bendelTo?.trim() ?? "",
+      };
       const cacheKey = JSON.stringify([
         query.trim(),
         category,
         status,
         page,
         limit,
+        normalizedFilters,
       ]);
       const cached = recordsCache.current.get(cacheKey);
       if (cached && cached.expiresAt > Date.now()) return cached.result;
@@ -116,13 +132,24 @@ export default function DashboardShell() {
       const params = new URLSearchParams({
         page: String(page),
         limit: String(limit),
-        q: query.trim(),
         kategori:
           category === "PENUH_WAKTU" || category === "PARUH_WAKTU"
             ? "PPPK"
             : category,
         status,
       });
+      if (query.trim()) params.set("q", query.trim());
+      if (normalizedFilters.nama) params.set("nama", normalizedFilters.nama);
+      if (normalizedFilters.nip) params.set("nip", normalizedFilters.nip);
+      if (normalizedFilters.noBendel) {
+        params.set("no_bendel", normalizedFilters.noBendel);
+      }
+      if (normalizedFilters.bendelFrom) {
+        params.set("bendel_from", normalizedFilters.bendelFrom);
+      }
+      if (normalizedFilters.bendelTo) {
+        params.set("bendel_to", normalizedFilters.bendelTo);
+      }
       if (category === "PENUH_WAKTU" || category === "PARUH_WAKTU") {
         params.set("pppkType", category);
       }

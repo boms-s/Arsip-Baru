@@ -18,6 +18,7 @@ export function SearchFilterCard({
   category,
   status = "ALL",
   onSelectCategory,
+  onSelectStatus,
   onClearStatus,
   onReset,
   ribbonTitle,
@@ -30,6 +31,9 @@ export function SearchFilterCard({
   category: CategoryFilter;
   status?: StatusFilter;
   onSelectCategory: (value: CategoryFilter) => void;
+  onSelectStatus?: (
+    value: Exclude<StatusFilter, "ALL" | "lengkap">,
+  ) => void;
   onClearStatus?: () => void;
   onReset: () => void;
   ribbonTitle?: string;
@@ -60,6 +64,7 @@ export function SearchFilterCard({
           activeCategory={category}
           activeStatus={status}
           onSelectCategory={onSelectCategory}
+          onSelectStatus={onSelectStatus}
           onClearStatus={onClearStatus}
           onReset={onReset}
         />

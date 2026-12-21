@@ -58,23 +58,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     );
   }
 
-  const current = await getArsipRecordById(currentId);
-  if (!current) {
-    return NextResponse.json(
-      { error: "Data arsip tidak ditemukan." },
-      { status: 404 },
-    );
-  }
-  const duplicate = await getArsipRecordByNoBendel(noBendel);
-  if (duplicate && duplicate.id !== currentId) {
-    return NextResponse.json(
-      {
-        error: `Nomor Bendel [${noBendel}] sudah terdaftar atas nama [${duplicate.nama}]`,
-      },
-      { status: 409 },
-    );
-  }
-
   const kategori: KategoriArsip =
     body?.kategori === "PNS"
       ? "PNS"
@@ -94,6 +77,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       : "perlu_cek";
 
   try {
+    const current = await getArsipRecordById(currentId);
+    if (!current) {
+      return NextResponse.json(
+        { error: "Data arsip tidak ditemukan." },
+        { status: 404 },
+      );
+    }
+    const duplicate = await getArsipRecordByNoBendel(noBendel);
+    if (duplicate && duplicate.id !== currentId) {
+      return NextResponse.json(
+        {
+          error: `Nomor Bendel [${noBendel}] sudah terdaftar atas nama [${duplicate.nama}]`,
+        },
+        { status: 409 },
+      );
+    }
+
     const item = await updateArsipRecord(currentId, {
       noBendel,
       nama,
@@ -142,17 +142,23 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
   if (!Number.isSafeInteger(currentId)) {
     return NextResponse.json({ error: "ID arsip tidak valid." }, { status: 400 });
   }
-  const item = await deleteArsipRecord(currentId);
-  if (!item) {
-    return NextResponse.json(
-      { error: "Data arsip tidak ditemukan." },
-      { status: 404 },
+  try {
+    const item = await deleteArsipRecord(currentId);
+    if (!item) {
+      return NextResponse.json(
+        { error: "Data arsip tidak ditemukan." },
+        { status: 404 },
+      );
+    }
+    await writeAuditEntry(
+      user.username,
+      "delete_record",
+      `Menghapus ${item.nama}, bendel ${item.noBendel}`,
     );
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Gagal menghapus data arsip.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
-  await writeAuditEntry(
-    user.username,
-    "delete_record",
-    `Menghapus ${item.nama}, bendel ${item.noBendel}`,
-  );
-  return NextResponse.json({ success: true });
 }

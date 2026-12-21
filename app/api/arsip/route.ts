@@ -61,6 +61,11 @@ export async function GET(request: NextRequest) {
       getArsipStats(),
       queryArsipRecords({
         query: searchParams.get("q") ?? "",
+        nama: searchParams.get("nama") ?? "",
+        nip: searchParams.get("nip") ?? "",
+        noBendel: searchParams.get("no_bendel") ?? "",
+        bendelFrom: searchParams.get("bendel_from") ?? "",
+        bendelTo: searchParams.get("bendel_to") ?? "",
         kategori,
         pppkType: VALID_PPPK_TYPE.has(rawPppkType)
           ? (rawPppkType as "PENUH_WAKTU" | "PARUH_WAKTU")

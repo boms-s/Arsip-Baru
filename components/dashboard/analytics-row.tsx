@@ -1,8 +1,9 @@
+import { useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
-  Briefcase,
   CheckCircle2,
+  ChevronDown,
   FileWarning,
   Layers,
   ShieldCheck,
@@ -27,17 +28,18 @@ export function AnalyticsRow({
   stats: ArsipStats;
   onSelectFilter?: (preset: DetailFilterPreset) => void;
 }) {
+  const [showUnverifiedDetails, setShowUnverifiedDetails] = useState(false);
   const total = Math.max(0, stats.total);
+  const unverifiedTotal = stats.tanpaNip + stats.perluCek;
+  const totalPppk = stats.pppkPenuhWaktu + stats.pppkParuhWaktu;
   const pnsRatio = total > 0 ? stats.pns / total : 0;
-  const penuhRatio = total > 0 ? stats.pppkPenuhWaktu / total : 0;
-  const paruhRatio = total > 0 ? stats.pppkParuhWaktu / total : 0;
+  const pppkRatio = total > 0 ? totalPppk / total : 0;
 
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
 
   const pnsDash = pnsRatio * circumference;
-  const penuhDash = penuhRatio * circumference;
-  const paruhDash = paruhRatio * circumference;
+  const pppkDash = pppkRatio * circumference;
 
   const distributionItems: Array<{
     label: string;
@@ -64,6 +66,11 @@ export function AnalyticsRow({
       label: "Tanpa NIP",
       value: stats.tanpaNip,
       preset: { status: "tanpa_nip" },
+    },
+    {
+      label: "Perlu Cek",
+      value: stats.perluCek,
+      preset: { status: "perlu_cek" },
     },
   ];
   const maxDistValue = Math.max(
@@ -113,7 +120,7 @@ export function AnalyticsRow({
                   strokeDashoffset={0}
                 />
               )}
-              {penuhDash > 0 && (
+              {pppkDash > 0 && (
                 <circle
                   cx="58"
                   cy="58"
@@ -121,20 +128,8 @@ export function AnalyticsRow({
                   fill="none"
                   stroke="#16A34A"
                   strokeWidth="17"
-                  strokeDasharray={`${penuhDash} ${circumference}`}
+                  strokeDasharray={`${pppkDash} ${circumference}`}
                   strokeDashoffset={-pnsDash}
-                />
-              )}
-              {paruhDash > 0 && (
-                <circle
-                  cx="58"
-                  cy="58"
-                  r={radius}
-                  fill="none"
-                  stroke="#F59E0B"
-                  strokeWidth="17"
-                  strokeDasharray={`${paruhDash} ${circumference}`}
-                  strokeDashoffset={-(pnsDash + penuhDash)}
                 />
               )}
             </svg>
@@ -165,45 +160,16 @@ export function AnalyticsRow({
             </li>
 
             <li className="flex items-start justify-between gap-1.5">
-              <div className="flex items-start gap-1.5">
-                <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-xs bg-[#16A34A]" />
-                <div>
-                  <span className="block font-bold leading-tight text-[#08204D]">
-                    PPPK Penuh Waktu
-                  </span>
-                  <span className="mt-0.5 inline-block rounded bg-[#DCFCE7] px-1.5 py-0.5 text-[9.5px] font-bold text-[#166534]">
-                    (Font Biru Excel)
-                  </span>
-                </div>
+              <div className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-xs bg-[#16A34A]" />
+                <span className="font-bold text-[#08204D]">PPPK</span>
               </div>
               <div className="whitespace-nowrap text-right">
                 <span className="font-extrabold text-[#08204D]">
-                  {stats.pppkPenuhWaktu.toLocaleString("id-ID")}
-                </span>
-                <span className="block text-[10px] text-[#60728D]">
-                  ({formatPercent(stats.pppkPenuhWaktu, total)})
-                </span>
-              </div>
-            </li>
-
-            <li className="flex items-start justify-between gap-1.5">
-              <div className="flex items-start gap-1.5">
-                <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-xs bg-[#F59E0B]" />
-                <div>
-                  <span className="block font-bold leading-tight text-[#08204D]">
-                    PPPK Paruh Waktu
-                  </span>
-                  <span className="mt-0.5 inline-block rounded bg-[#FEE2E2] px-1.5 py-0.5 text-[9.5px] font-bold text-[#DC2626]">
-                    (Font Merah Excel)
-                  </span>
-                </div>
-              </div>
-              <div className="whitespace-nowrap text-right">
-                <span className="font-extrabold text-[#08204D]">
-                  {stats.pppkParuhWaktu.toLocaleString("id-ID")}
-                </span>
-                <span className="block text-[10px] text-[#60728D]">
-                  ({formatPercent(stats.pppkParuhWaktu, total)})
+                  {totalPppk.toLocaleString("id-ID")}
+                </span>{" "}
+                <span className="text-[10.5px] text-[#60728D]">
+                  ({formatPercent(totalPppk, total)})
                 </span>
               </div>
             </li>
@@ -211,7 +177,7 @@ export function AnalyticsRow({
         </div>
       </Card>
 
-      {/* Card 2: Status Arsip Pegawai (Clickable 2x2 Mini Cards) */}
+      {/* Card 2: Status Arsip Pegawai */}
       <Card className="col-span-4 p-4">
         <div className="flex items-center gap-2 border-b border-[#E5ECF7] pb-2.5">
           <ShieldCheck className="h-4 w-4 text-[#1D63ED]" />
@@ -220,22 +186,22 @@ export function AnalyticsRow({
           </h2>
         </div>
 
-        <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+        <div className="mt-3.5 flex flex-col gap-3">
           <button
             type="button"
             onClick={() => onSelectFilter?.({ status: "lengkap" })}
             title="Lihat daftar Arsip Terverifikasi"
-            className="cursor-pointer rounded-xl border border-[#BBF7D0] bg-gradient-to-br from-[#F0FDF4] to-white px-3 py-2.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#4ADE80] hover:shadow-[0_6px_16px_rgba(22,163,74,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A]"
+            className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#BBF7D0] bg-gradient-to-br from-[#F0FDF4] to-white px-3 py-2.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#4ADE80] hover:shadow-[0_6px_16px_rgba(22,163,74,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A]"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#DCFCE7] text-[#16A34A]">
                 <CheckCircle2 className="h-4 w-4" />
               </span>
-              <p className="truncate text-[11px] font-bold text-[#08204D]">
+              <p className="text-[11px] font-bold text-[#08204D]">
                 Arsip Terverifikasi
               </p>
             </div>
-            <div className="mt-2 flex items-baseline justify-between gap-1">
+            <div className="flex shrink-0 items-baseline justify-end gap-2">
               <p className="text-[19px] font-extrabold leading-none text-[#15803D]">
                 {stats.lengkap.toLocaleString("id-ID")}
               </p>
@@ -245,77 +211,82 @@ export function AnalyticsRow({
             </div>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onSelectFilter?.({ status: "tanpa_nip" })}
-            title="Lihat daftar Arsip Tanpa NIP"
-            className="cursor-pointer rounded-xl border border-[#FDE68A] bg-gradient-to-br from-[#FFFBEB] to-white px-3 py-2.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#FBBF24] hover:shadow-[0_6px_16px_rgba(217,119,6,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
-          >
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FEF3C7] text-[#D97706]">
-                <FileWarning className="h-4 w-4" />
-              </span>
-              <p className="truncate text-[11px] font-bold text-[#08204D]">
-                Tanpa NIP
-              </p>
-            </div>
-            <div className="mt-2 flex items-baseline justify-between gap-1">
-              <p className="text-[19px] font-extrabold leading-none text-[#B45309]">
-                {stats.tanpaNip.toLocaleString("id-ID")}
-              </p>
-              <span className="rounded-full bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#B45309]">
-                {formatPercent(stats.tanpaNip, total)}
-              </span>
-            </div>
-          </button>
+          <div className="rounded-xl border border-[#FDE68A] bg-gradient-to-br from-[#FFFBEB] to-white">
+            <button
+              type="button"
+              aria-expanded={showUnverifiedDetails}
+              onClick={() => setShowUnverifiedDetails((current) => !current)}
+              title="Tampilkan rincian arsip belum terverifikasi"
+              className="w-full cursor-pointer rounded-xl px-3 py-2.5 text-left transition duration-150 hover:bg-[#FEF3C7]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FEF3C7] text-[#D97706]">
+                    <FileWarning className="h-4 w-4" />
+                  </span>
+                  <p className="text-[11px] font-bold text-[#08204D]">
+                    Belum Terverifikasi
+                  </p>
+                </div>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`h-4 w-4 shrink-0 text-[#B45309] transition-transform ${
+                    showUnverifiedDetails ? "rotate-180" : ""
+                  }`}
+                />
+              </div>
+              <div className="mt-2 flex items-baseline justify-end gap-2">
+                <p className="text-[19px] font-extrabold leading-none text-[#B45309]">
+                  {unverifiedTotal.toLocaleString("id-ID")}
+                </p>
+                <span className="rounded-full bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#B45309]">
+                  {formatPercent(unverifiedTotal, total)}
+                </span>
+              </div>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => onSelectFilter?.({ category: "PPPK" })}
-            title="Lihat daftar semua pegawai PPPK"
-            className="cursor-pointer rounded-xl border border-[#BFDBFE] bg-gradient-to-br from-[#EFF6FF] to-white px-3 py-2.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#60A5FA] hover:shadow-[0_6px_16px_rgba(29,99,237,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D63ED]"
-          >
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#DBEAFE] text-[#1D63ED]">
-                <Briefcase className="h-4 w-4" />
-              </span>
-              <p className="truncate text-[11px] font-bold text-[#08204D]">
-                Total PPPK
-              </p>
-            </div>
-            <div className="mt-2 flex items-baseline justify-between gap-1">
-              <p className="text-[19px] font-extrabold leading-none text-[#1D4ED8]">
-                {stats.pppk.toLocaleString("id-ID")}
-              </p>
-              <span className="rounded-full bg-[#DBEAFE] px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">
-                {formatPercent(stats.pppk, total)}
-              </span>
-            </div>
-          </button>
+            {showUnverifiedDetails && (
+              <div className="grid grid-cols-2 gap-2.5 border-t border-[#FDE68A] p-2.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectFilter?.({ status: "tanpa_nip" })}
+                  className="cursor-pointer rounded-lg bg-white px-2 py-2 text-left transition hover:bg-[#FEF3C7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]"
+                >
+                  <span className="flex items-center gap-1 whitespace-nowrap text-[10px] font-bold text-[#08204D]">
+                    <FileWarning className="h-3 w-3 text-[#D97706]" />
+                    Tanpa NIP
+                  </span>
+                  <span className="mt-1 flex items-baseline justify-between gap-2">
+                    <strong className="text-[13px] text-[#B45309]">
+                      {stats.tanpaNip.toLocaleString("id-ID")}
+                    </strong>
+                    <small className="text-[9px] text-[#B45309]">
+                      {formatPercent(stats.tanpaNip, total)}
+                    </small>
+                  </span>
+                </button>
 
-          <button
-            type="button"
-            onClick={() => onSelectFilter?.({ status: "perlu_cek" })}
-            title="Lihat daftar Arsip Perlu Cek"
-            className="cursor-pointer rounded-xl border border-[#FECACA] bg-gradient-to-br from-[#FEF2F2] to-white px-3 py-2.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#F87171] hover:shadow-[0_6px_16px_rgba(220,38,38,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]"
-          >
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FEE2E2] text-[#DC2626]">
-                <AlertTriangle className="h-4 w-4" />
-              </span>
-              <p className="truncate text-[11px] font-bold text-[#08204D]">
-                Perlu Cek
-              </p>
-            </div>
-            <div className="mt-2 flex items-baseline justify-between gap-1">
-              <p className="text-[19px] font-extrabold leading-none text-[#C81E1E]">
-                {stats.perluCek.toLocaleString("id-ID")}
-              </p>
-              <span className="rounded-full bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-bold text-[#B91C1C]">
-                {formatPercent(stats.perluCek, total)}
-              </span>
-            </div>
-          </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectFilter?.({ status: "perlu_cek" })}
+                  className="cursor-pointer rounded-lg bg-white px-2 py-2 text-left transition hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]"
+                >
+                  <span className="flex items-center gap-1 whitespace-nowrap text-[10px] font-bold text-[#08204D]">
+                    <AlertTriangle className="h-3 w-3 text-[#DC2626]" />
+                    Perlu Cek
+                  </span>
+                  <span className="mt-1 flex items-baseline justify-between gap-2">
+                    <strong className="text-[13px] text-[#B91C1C]">
+                      {stats.perluCek.toLocaleString("id-ID")}
+                    </strong>
+                    <small className="text-[9px] text-[#B91C1C]">
+                      {formatPercent(stats.perluCek, total)}
+                    </small>
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </Card>
 

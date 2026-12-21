@@ -1,10 +1,24 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { AlertTriangle, Pencil, Search, Trash2, Wrench } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  LoaderCircle,
+  Pencil,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { formatBendel, type ArchiveItem } from "@/components/arsip-types";
+import {
+  QuickEditModal,
+  type QuickEditValues,
+} from "@/components/admin-data/quick-edit-modal";
+import {
+  ARSIP_EXPORT_PRESETS,
+  triggerArsipExport,
+} from "@/lib/arsip-export-client";
 
 export default function AdminDataView({
   records,
@@ -17,16 +31,16 @@ export default function AdminDataView({
 }) {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const selected = records.find((item) => item.id === selectedId) ?? null;
   const needsReview = useMemo(
     () =>
       records.filter(
         (item) =>
-          item.statusData !== "lengkap" ||
-          !item.noBendel ||
-          item.duplikatNip,
+          item.statusData === "tanpa_nip" ||
+          item.statusData === "perlu_cek",
       ),
     [records],
   );
@@ -36,21 +50,18 @@ export default function AdminDataView({
       .includes(query.trim().toLocaleLowerCase("id-ID")),
   );
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save(values: QuickEditValues) {
     if (!selected) return;
-    setBusy(true);
-    const form = new FormData(event.currentTarget);
     try {
       const response = await fetch(`/api/arsip/${selected.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          nama: form.get("nama"),
-          nip: form.get("nip"),
-          bendel: form.get("bendel"),
-          kategori: form.get("kategori"),
-          catatan: form.get("catatan"),
+          nama: values.nama,
+          nip: values.nip,
+          bendel: values.bendel,
+          kategori: values.kategori,
+          catatan: values.catatan,
         }),
       });
       const result = (await response.json()) as { error?: string };
@@ -59,14 +70,15 @@ export default function AdminDataView({
       setSelectedId(null);
       onChanged();
     } catch (error) {
-      onNotify(error instanceof Error ? error.message : "Perbaikan data gagal.");
-    } finally {
-      setBusy(false);
+      throw error instanceof Error
+        ? error
+        : new Error("Perbaikan data gagal.");
     }
   }
 
   async function remove(item: ArchiveItem) {
     if (!window.confirm(`Hapus arsip ${item.nama} (${formatBendel(item.noBendel)})?`)) return;
+    setDeletingId(item.id);
     try {
       const response = await fetch(`/api/arsip/${item.id}`, { method: "DELETE" });
       const result = (await response.json()) as { error?: string };
@@ -76,6 +88,25 @@ export default function AdminDataView({
       onChanged();
     } catch (error) {
       onNotify(error instanceof Error ? error.message : "Penghapusan gagal.");
+    } finally {
+      setDeletingId(null);
+    }
+
+  }
+
+  async function exportQuick(key: string) {
+    const preset = ARSIP_EXPORT_PRESETS.find((item) => item.key === key);
+    if (!preset || exportingKey) return;
+    setExportingKey(key);
+    try {
+      await triggerArsipExport(preset.params);
+      onNotify(`Ekspor ${preset.label} berhasil diunduh.`);
+    } catch (error) {
+      onNotify(
+        error instanceof Error ? error.message : "Ekspor Excel gagal.",
+      );
+    } finally {
+      setExportingKey(null);
     }
   }
 
@@ -86,6 +117,27 @@ export default function AdminDataView({
         title="Perbaikan Data Arsip"
         subtitle="Tinjau data bermasalah, perbaiki nomor dokumen, atau hapus arsip yang tidak sesuai."
       />
+      <Card className="p-4">
+        <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#0B2545]">
+          Ekspor Cepat (.xlsx)
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {ARSIP_EXPORT_PRESETS.map((preset) => (
+            <button
+              key={preset.key}
+              type="button"
+              disabled={Boolean(exportingKey)}
+              onClick={() => void exportQuick(preset.key)}
+              className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#DCE6F5] bg-white px-3.5 py-1.5 text-xs font-bold text-[#0B2545] transition hover:border-[#93C5FD] hover:bg-[#EFF6FF] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {exportingKey === preset.key && (
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              )}
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </Card>
       <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
         <p className="text-sm">
@@ -142,9 +194,11 @@ export default function AdminDataView({
                 <button
                   type="button"
                   onClick={() => void remove(item)}
+                  disabled={deletingId === item.id}
                   className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
                 >
-                  <Trash2 className="h-3.5 w-3.5" /> Hapus
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {deletingId === item.id ? "Menghapus..." : "Hapus"}
                 </button>
               </div>
             ))}
@@ -153,59 +207,12 @@ export default function AdminDataView({
       </Card>
 
       {selected && (
-        <Card className="p-5 sm:p-6">
-          <div className="mb-5 flex items-center gap-2 text-[#0B2545]">
-            <Wrench className="h-5 w-5 text-[#C8A24A]" />
-            <h2 className="font-bold">Perbaiki {selected.nama}</h2>
-          </div>
-          <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nama Pegawai" name="nama" defaultValue={selected.nama} required />
-            <Field label="NIP" name="nip" defaultValue={selected.nip} />
-            <label className="text-sm font-semibold text-slate-700">
-              Kategori
-              <select name="kategori" defaultValue={selected.kategori === "PNS" ? "PNS" : selected.kategori === "PPPK" ? selected.pppkType === "PARUH_WAKTU" ? "PPPK_PARUH" : "PPPK_PENUH" : "LAINNYA"} className={fieldClass}>
-                <option value="PNS">PNS</option>
-                <option value="PPPK_PENUH">PPPK Penuh Waktu</option>
-                <option value="PPPK_PARUH">PPPK Paruh Waktu</option>
-                <option value="LAINNYA">Lainnya</option>
-              </select>
-            </label>
-            <Field label="No. Bendel" name="bendel" defaultValue={String(selected.noBendel)} required />
-            <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
-              Catatan
-              <textarea name="catatan" defaultValue={selected.catatan} rows={2} className={`${fieldClass} h-auto py-3`} />
-            </label>
-            <div className="flex justify-end gap-2 sm:col-span-2">
-              <button type="button" onClick={() => setSelectedId(null)} className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-slate-600">Batal</button>
-              <button disabled={busy} className="rounded-lg bg-[#0B2545] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
-                {busy ? "Menyimpan..." : "Simpan perbaikan"}
-              </button>
-            </div>
-          </form>
-        </Card>
+        <QuickEditModal
+          record={selected}
+          onClose={() => setSelectedId(null)}
+          onSave={save}
+        />
       )}
     </div>
   );
 }
-
-function Field({
-  label,
-  name,
-  defaultValue,
-  required = false,
-}: {
-  label: string;
-  name: string;
-  defaultValue: string;
-  required?: boolean;
-}) {
-  return (
-    <label className="text-sm font-semibold text-slate-700">
-      {label}
-      <input name={name} defaultValue={defaultValue} required={required} className={fieldClass} />
-    </label>
-  );
-}
-
-const fieldClass =
-  "mt-1.5 h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm font-normal text-[#0F172A] outline-none focus:border-[#C8A24A]";

@@ -42,6 +42,14 @@ export interface RecordSearchResult {
   stats?: ArsipStats;
 }
 
+export interface ArsipFieldFilters {
+  nama?: string;
+  nip?: string;
+  noBendel?: string;
+  bendelFrom?: string;
+  bendelTo?: string;
+}
+
 export type RecordSearch = (
   query: string,
   category: CategoryFilter,
@@ -49,6 +57,7 @@ export type RecordSearch = (
   limit: number,
   signal: AbortSignal,
   status?: StatusFilter,
+  fieldFilters?: ArsipFieldFilters,
 ) => Promise<RecordSearchResult>;
 
 export type ArsipRecordWithOptionalFields = Omit<
