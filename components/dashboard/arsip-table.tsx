@@ -16,6 +16,8 @@ import {
   formatBendel,
   formatNumber,
   type ArchiveItem,
+  type CategoryFilter,
+  type StatusFilter,
 } from "@/components/arsip-types";
 
 export function ArsipTable({
@@ -35,6 +37,9 @@ export function ArsipTable({
   onPageChange,
   onOpenDetail,
   onResetFilters,
+  activeCategory,
+  activeStatus,
+  onSearchAllCategories,
   onRetry,
 }: {
   title?: string;
@@ -53,10 +58,29 @@ export function ArsipTable({
   onPageChange?: (nextPage: number) => void;
   onOpenDetail: (record: ArchiveItem) => void;
   onResetFilters?: () => void;
+  activeCategory?: CategoryFilter;
+  activeStatus?: StatusFilter;
+  onSearchAllCategories?: () => void;
   onRetry?: () => void;
 }) {
   const isDetail = variant === "detail";
   const showRowDelete = isDetail && canDelete && Boolean(onDeleteRecord);
+  const categoryLabel =
+    activeCategory === "PNS"
+      ? "PNS"
+      : activeCategory === "PPPK"
+        ? "Semua PPPK"
+        : activeCategory === "PENUH_WAKTU"
+          ? "PPPK Penuh Waktu"
+          : activeCategory === "PARUH_WAKTU"
+            ? "PPPK Paruh Waktu"
+            : "Semua Kategori";
+  const statusLabel =
+    activeStatus === "tanpa_nip"
+      ? "Tanpa NIP"
+      : activeStatus === "perlu_cek"
+        ? "Perlu Cek"
+        : "Arsip Terverifikasi";
 
   const safePage = Math.min(Math.max(1, page), Math.max(1, totalPages));
   const firstItem = totalFiltered === 0 ? 0 : (safePage - 1) * pageSize + 1;
@@ -158,9 +182,30 @@ export function ArsipTable({
           <p className="mt-3 text-base font-bold text-[#08204D]">
             Data tidak ditemukan
           </p>
-          <p className="mt-1 text-sm text-[#60728D]">
-            Coba ubah kata kunci pencarian atau pilih kategori lain.
-          </p>
+          {activeCategory &&
+          activeCategory !== "ALL" &&
+          activeStatus &&
+          activeStatus !== "ALL" ? (
+            <>
+              <p className="mt-1 text-sm text-[#60728D]">
+                Tidak ada data {categoryLabel} dengan status {statusLabel}.
+              </p>
+              {onSearchAllCategories ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onSearchAllCategories}
+                  className="mt-4"
+                >
+                  Cari di Semua Kategori
+                </Button>
+              ) : null}
+            </>
+          ) : (
+            <p className="mt-1 text-sm text-[#60728D]">
+              Coba ubah kata kunci pencarian atau pilih kategori lain.
+            </p>
+          )}
           {onResetFilters ? (
             <Button
               variant="outline"

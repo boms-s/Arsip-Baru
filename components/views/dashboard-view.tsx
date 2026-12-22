@@ -502,6 +502,11 @@ export default function DashboardView({
             onSelectStatus={handleSelectStatus}
             onClearStatus={handleClearStatus}
             onReset={handleResetFilters}
+            hasActiveFilters={
+              query.trim() !== "" ||
+              category !== "ALL" ||
+              statusFilter !== "ALL"
+            }
             ribbonTitle="Pencarian & Filter Direktori Pegawai"
           />
 
@@ -522,6 +527,11 @@ export default function DashboardView({
             onPageChange={handlePageChange}
             onOpenDetail={handleOpenDetail}
             onResetFilters={handleResetFilters}
+            activeCategory={category}
+            activeStatus={statusFilter}
+            onSearchAllCategories={() =>
+              handleSelectCategory("ALL")
+            }
             onRetry={() => {
               setSearching(true);
               setFetchError("");

@@ -20,7 +20,18 @@ import {
 import {
   ARSIP_EXPORT_PRESETS,
   triggerArsipExport,
+  type ArsipExportPreset,
 } from "@/lib/arsip-export-client";
+
+const ADMIN_DATA_EXPORT_PRESETS = [
+  "semua-bermasalah",
+  "tanpa-nip",
+  "perlu-cek",
+]
+  .map((key) =>
+    ARSIP_EXPORT_PRESETS.find((preset) => preset.key === key),
+  )
+  .filter((preset): preset is ArsipExportPreset => Boolean(preset));
 
 export default function AdminDataView({
   records,
@@ -55,26 +66,12 @@ export default function AdminDataView({
       .includes(query.trim().toLocaleLowerCase("id-ID")),
   );
   const selectedExportPreset =
-    ARSIP_EXPORT_PRESETS.find(
+    ADMIN_DATA_EXPORT_PRESETS.find(
       (preset) => preset.key === selectedExportKey,
-    ) ?? ARSIP_EXPORT_PRESETS[0];
+    ) ?? ADMIN_DATA_EXPORT_PRESETS[0];
   const selectedExportCount = useMemo(() => {
     const params = selectedExportPreset.params;
     return records.filter((item) => {
-      if (params.kategori === "pns") return item.kategori === "PNS";
-      if (params.kategori === "pppk") return item.kategori === "PPPK";
-      if (params.kategori === "pppk_penuh") {
-        return (
-          item.kategori === "PPPK" &&
-          item.pppkType === "PENUH_WAKTU"
-        );
-      }
-      if (params.kategori === "pppk_paruh") {
-        return (
-          item.kategori === "PPPK" &&
-          item.pppkType === "PARUH_WAKTU"
-        );
-      }
       if (params.status === "tanpa_nip") {
         return item.statusData === "tanpa_nip";
       }
@@ -136,7 +133,9 @@ export default function AdminDataView({
   }
 
   async function exportQuick(key: string) {
-    const preset = ARSIP_EXPORT_PRESETS.find((item) => item.key === key);
+    const preset = ADMIN_DATA_EXPORT_PRESETS.find(
+      (item) => item.key === key,
+    );
     if (!preset || exportingKey) return;
     setExportingKey(key);
     try {
@@ -166,7 +165,7 @@ export default function AdminDataView({
           <h2 className="text-base font-bold">Ekspor Data ke Excel</h2>
         </div>
         <p className="mt-1 text-sm leading-6 text-[#64748B]">
-          Pilih jenis data yang ingin diambil, lalu klik{" "}
+          Pilih jenis data bermasalah yang ingin diambil, lalu klik{" "}
           <strong className="font-semibold text-[#0B2545]">
             Export Excel (.xlsx)
           </strong>
@@ -178,7 +177,7 @@ export default function AdminDataView({
             className="flex flex-wrap gap-2"
             aria-label="Jenis data untuk ekspor"
           >
-            {ARSIP_EXPORT_PRESETS.map((preset) => {
+            {ADMIN_DATA_EXPORT_PRESETS.map((preset) => {
               const active = selectedExportKey === preset.key;
               return (
                 <button
@@ -248,8 +247,13 @@ export default function AdminDataView({
               onClick={() => setShowAll((value) => !value)}
               className="text-xs font-semibold text-[#806321] hover:underline"
             >
-              {showAll ? "Tampilkan bermasalah" : `Tampilkan semua (${records.length})`}
+              {showAll ? "Tampilkan bermasalah" : "Tampilkan semua"}
             </button>
+            <span className="text-xs text-[#64748B]">
+              {showAll
+                ? `Menampilkan ${records.length} data`
+                : `Menampilkan ${needsReview.length} dari ${records.length}`}
+            </span>
           </div>
           <label className="relative block sm:w-72">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

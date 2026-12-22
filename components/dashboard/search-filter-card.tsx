@@ -21,6 +21,7 @@ export function SearchFilterCard({
   onSelectStatus,
   onClearStatus,
   onReset,
+  hasActiveFilters,
   ribbonTitle,
   ribbonActions,
 }: {
@@ -36,6 +37,7 @@ export function SearchFilterCard({
   ) => void;
   onClearStatus?: () => void;
   onReset: () => void;
+  hasActiveFilters: boolean;
   ribbonTitle?: string;
   ribbonActions?: ReactNode;
 }) {
@@ -67,6 +69,7 @@ export function SearchFilterCard({
           onSelectStatus={onSelectStatus}
           onClearStatus={onClearStatus}
           onReset={onReset}
+          hasActiveFilters={hasActiveFilters}
         />
       </div>
     </Card>

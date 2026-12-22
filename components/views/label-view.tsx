@@ -34,8 +34,8 @@ function createCustomPreset(columns: number, rows: number): LabelPreset {
     sheetHeight: "297mm",
     labelWidth: "96mm",
     labelHeight: "48mm",
-    gapX: "4mm",
-    gapY: "4mm",
+    gapX: "5mm",
+    gapY: "6mm",
     padTop: "20.5mm",
     padLeft: "7mm",
   };
@@ -99,8 +99,8 @@ export default function LabelView({
   const [showCutLines, setShowCutLines] = useState(false);
   const [origin, setOrigin] = useState("");
   const [calibration, setCalibration] = useState({
-    gapX: 4,
-    gapY: 4,
+    gapX: 5,
+    gapY: 6,
     padTop: 20.5,
     padLeft: 7,
   });
@@ -165,13 +165,13 @@ export default function LabelView({
     setPreviewPage(0);
     if (next === "sticker-2x5") {
       resizeSlots(2, 5);
-      setCalibration({ gapX: 4, gapY: 4, padTop: 20.5, padLeft: 7 });
+      setCalibration({ gapX: 5, gapY: 6, padTop: 20.5, padLeft: 7 });
     } else if (next === "sticker-2x6") {
       resizeSlots(2, 6);
-      setCalibration({ gapX: 6, gapY: 2, padTop: 8.5, padLeft: 12 });
+      setCalibration({ gapX: 4, gapY: 3.5, padTop: 8.5, padLeft: 12 });
     } else if (next === "sticker-3x6") {
       resizeSlots(3, 6);
-      setCalibration({ gapX: 3, gapY: 2, padTop: 8.5, padLeft: 7 });
+      setCalibration({ gapX: 4, gapY: 7, padTop: 8.5, padLeft: 7 });
     } else {
       resizeSlots(customColumns, customRows);
     }
@@ -468,8 +468,8 @@ export default function LabelView({
                   [
                     ["padTop", "Margin atas"],
                     ["padLeft", "Margin kiri"],
-                    ["gapX", "Jarak X"],
-                    ["gapY", "Jarak Y"],
+                    ["gapX", "Jarak Kolom (mm)"],
+                    ["gapY", "Jarak Baris (mm)"],
                   ] as const
                 ).map(([key, label]) => (
                   <label key={key} className="text-[11px] text-[#475569]">
@@ -477,6 +477,7 @@ export default function LabelView({
                     <input
                       type="number"
                       step="0.1"
+                      min={0}
                       value={calibration[key]}
                       onChange={(event) =>
                         setCalibration((current) => ({

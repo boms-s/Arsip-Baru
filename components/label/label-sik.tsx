@@ -128,7 +128,7 @@ export function LabelSIK({
 
   return (
     <article
-      className="aspect-[2/1] w-full [container-type:inline-size] flex flex-col overflow-hidden rounded-[2cqw] border border-sky-200 bg-gradient-to-b from-white via-white to-sky-50 font-[Poppins,Montserrat,sans-serif]"
+      className={`${mode === "print" ? "h-full w-full" : "aspect-[2/1] w-full"} [container-type:inline-size] flex flex-col overflow-hidden rounded-[2cqw] border border-sky-200 bg-gradient-to-b from-white via-white to-sky-50 font-[Poppins,Montserrat,sans-serif]`}
       aria-label={`Kartu identitas arsip ${record.nama}`}
       style={{
         WebkitPrintColorAdjust: "exact",
@@ -152,9 +152,13 @@ export function LabelSIK({
             <p>DAN PERIKANAN</p>
           </div>
           <span className="h-[60%] w-[0.2cqw] shrink-0 bg-[#E0A922]" />
-          <div className="text-[clamp(5px,1.35cqw,8px)] font-extrabold leading-[1.12] text-white/90">
-            <p>SEKRETARIAT DITJEN</p>
-            <p>PERIKANAN TANGKAP</p>
+          <div className="whitespace-nowrap text-[clamp(5px,1.25cqw,7.5px)] font-extrabold leading-tight text-white/90">
+            <p className="whitespace-nowrap leading-tight">
+              SEKRETARIAT DITJEN
+            </p>
+            <p className="whitespace-nowrap leading-tight">
+              PERIKANAN TANGKAP
+            </p>
           </div>
         </div>
 
@@ -288,14 +292,14 @@ export function LabelSIK({
             >
               <path d={qrPath} fill="#0A2252" />
             </svg>
-            <span className="mt-[0.5cqw] rounded-full bg-[#062458] px-[1.5cqw] py-[0.2cqw] text-[clamp(5px,1.15cqw,7px)] font-bold text-white">
+            <span className="mt-[0.5cqw] inline-block max-w-full whitespace-nowrap rounded-full bg-[#062458] px-[0.8cqw] py-[0.2cqw] text-[clamp(4px,1.05cqw,7px)] font-bold text-white">
               QR CODE
             </span>
           </div>
         </div>
       </div>
 
-      <footer className="flex h-[20%] shrink-0 items-center justify-center border-b-[0.6cqw] border-[#062458] bg-gradient-to-t from-[#062458] via-[#0B4F99]/15 to-transparent px-[3cqw] pb-[1.2cqw]">
+      <footer className="flex h-[20%] shrink-0 items-center justify-center border-b-[0.6cqw] border-[#062458] bg-gradient-to-t from-[#062458] via-[#0B4F99]/15 to-transparent px-[3cqw] pb-[1cqw]">
         <div className="flex items-center gap-[1.8cqw] rounded-full border-[0.3cqw] border-[#E0A922] bg-white px-[3cqw] py-[0.7cqw] shadow-sm">
           <svg
             viewBox="0 0 24 24"

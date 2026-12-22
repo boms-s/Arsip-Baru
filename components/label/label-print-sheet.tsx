@@ -59,15 +59,19 @@ export function LabelPrintSheet({
   const sheetHeightPx = millimetersToPixels(preset.sheetHeight);
   const sheetWidthMm = Number.parseFloat(preset.sheetWidth);
   const sheetHeightMm = Number.parseFloat(preset.sheetHeight);
-  const usableWidth =
+  const usableWidth = Math.max(
+    0,
     sheetWidthMm -
-    calibration.padLeft * 2 -
-    calibration.gapX * (preset.columns - 1);
+      calibration.padLeft * 2 -
+      calibration.gapX * (preset.columns - 1),
+  );
   const labelWidth = usableWidth / preset.columns;
-  const usableHeight =
+  const usableHeight = Math.max(
+    0,
     sheetHeightMm -
-    calibration.padTop * 2 -
-    calibration.gapY * (preset.rows - 1);
+      calibration.padTop * 2 -
+      calibration.gapY * (preset.rows - 1),
+  );
   const labelHeight = Math.min(
     usableHeight / preset.rows,
     labelWidth / 2,
@@ -110,7 +114,7 @@ export function LabelPrintSheet({
           {slots.map((record, index) => (
             <div
               key={record ? `${record.id}-${record.noBendel}` : `empty-${index}`}
-              className={`label-print-slot ${
+              className={`label-print-slot box-border h-full w-full overflow-hidden ${
                 activeSlot === index ? "is-active-slot" : ""
               }`}
               onClick={() => onSelectSlot(index)}
