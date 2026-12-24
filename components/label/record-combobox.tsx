@@ -272,7 +272,10 @@ export default function RecordCombobox({
               const isSelected = selected?.noBendel === record.noBendel;
               const isActive = activeIndex === index;
               return (
-                <li key={`${record.id}-${record.noBendel}`} role="presentation">
+                <li
+                  key={`option-${index}-${record.id}-${record.noBendel}`}
+                  role="presentation"
+                >
                   <button
                     type="button"
                     id={`${inputId}-option-${record.noBendel}`}

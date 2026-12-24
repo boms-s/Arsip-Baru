@@ -107,7 +107,7 @@ export function getLabelTheme(category: LabelCategory): LabelTheme {
     return {
       category,
       badgeLabel: "PPPK PARUH WAKTU",
-      nipLabel: "NIP",
+      nipLabel: "NI PPPK",
       header: "#0B2545",
       accent: "#C8A24A",
       badge: "linear-gradient(90deg,#7F1D1D,#B91C1C)",

@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestUser } from "@/lib/auth";
 import { writeAuditEntry } from "@/lib/audit";
 import {
+  getBendelSequence,
+  normalizeBendelNumber,
+  type BendelSequenceFilter,
+} from "@/lib/bendel";
+import {
   createArsipRecord,
   deleteArsipRecordsBulk,
   getArsipRecordByNoBendel,
@@ -26,11 +31,18 @@ function parsePositiveInt(value: string | null, fallback: number): number {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function suggestNextBendel(records: ArsipRecord[]): number {
-  const used = new Set(records.map((record) => record.noBendel));
-  let candidate = 1;
-  while (used.has(candidate)) candidate++;
-  return candidate;
+function isUniqueViolation(error: unknown): boolean {
+  if (
+    error instanceof Error &&
+    "code" in error &&
+    error.code === "23505"
+  ) {
+    return true;
+  }
+  return (
+    error instanceof Error &&
+    /23505|duplicate key|unique constraint/i.test(error.message)
+  );
 }
 
 export async function GET(request: NextRequest) {
@@ -56,6 +68,45 @@ export async function GET(request: NextRequest) {
     const status = VALID_STATUS.has(rawStatus)
       ? (rawStatus as "ALL" | StatusDataArsip)
       : "ALL";
+
+    const action = (searchParams.get("action") ?? "").trim();
+    if (action === "bendel-sequence") {
+      const sequenceFilter: BendelSequenceFilter = {
+        kategori:
+          rawKategori === "PNS" || rawKategori === "PPPK"
+            ? rawKategori
+            : "ALL",
+        pppkType: VALID_PPPK_TYPE.has(rawPppkType)
+          ? (rawPppkType as "PENUH_WAKTU" | "PARUH_WAKTU")
+          : undefined,
+      };
+      const sequence = getBendelSequence(
+        await getArsipRecords(),
+        sequenceFilter,
+      );
+      return NextResponse.json({ ...sequence, updatedAt: new Date().toISOString() });
+    }
+
+    if (action === "check-bendel") {
+      const noBendel = normalizeBendelNumber(
+        searchParams.get("bendel") ?? "",
+      );
+      if (noBendel === null) {
+        return NextResponse.json(
+          { error: "Nomor bendel tidak valid." },
+          { status: 400 },
+        );
+      }
+      const duplicate = await getArsipRecordByNoBendel(noBendel);
+      const suggestion = duplicate
+        ? getBendelSequence(await getArsipRecords()).nextNumber
+        : undefined;
+      return NextResponse.json({
+        exists: Boolean(duplicate),
+        existingName: duplicate?.nama ?? null,
+        suggestion,
+      });
+    }
 
     const [stats, result] = await Promise.all([
       getArsipStats(),
@@ -121,10 +172,10 @@ export async function POST(request: NextRequest) {
     | null;
   const nama = body?.nama?.trim() ?? "";
   const nip = body?.nip?.trim() ?? "";
-  const noBendel = Number(body?.bendel);
+  const noBendel = normalizeBendelNumber(body?.bendel ?? "");
   const rawKategori = body?.kategori ?? "";
 
-  if (!nama || !Number.isSafeInteger(noBendel) || noBendel < 1) {
+  if (!nama || noBendel === null) {
     return NextResponse.json(
       { error: "Nama pegawai dan nomor bendel positif wajib diisi." },
       { status: 400 },
@@ -162,7 +213,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error: `Nomor Bendel [${noBendel}] sudah terdaftar atas nama [${duplicate.nama}]`,
-          suggestion: suggestNextBendel(await getArsipRecords()),
+          suggestion: getBendelSequence(await getArsipRecords()).nextNumber,
         },
         { status: 409 },
       );
@@ -200,12 +251,12 @@ export async function POST(request: NextRequest) {
         { status: 500 },
       );
     }
-    if (error instanceof Error && /23505|duplicate key/i.test(error.message)) {
+    if (isUniqueViolation(error)) {
       try {
         return NextResponse.json(
           {
             error: `Nomor Bendel [${noBendel}] sudah terdaftar.`,
-            suggestion: suggestNextBendel(await getArsipRecords()),
+            suggestion: getBendelSequence(await getArsipRecords()).nextNumber,
           },
           { status: 409 },
         );

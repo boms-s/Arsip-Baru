@@ -52,7 +52,13 @@ npm install
 
 ## Konfigurasi Environment
 
-Buat file `.env.local` di root repository:
+Salin `.env.example` menjadi `.env.local` di root repository:
+
+```bash
+copy .env.example .env.local
+```
+
+Kemudian isi nilai yang sesuai:
 
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
@@ -66,7 +72,7 @@ INITIAL_ADMIN_PASSWORD=replace-with-a-strong-password
 
 Ganti semua nilai contoh dengan nilai untuk project sendiri. File `.env.local` diabaikan Git melalui `.gitignore`; jangan commit atau membagikan API key maupun kata sandi.
 
-- `NEXT_PUBLIC_SUPABASE_URL`: URL project dari **Supabase Dashboard → Project Settings → API**.
+- `NEXT_PUBLIC_SUPABASE_URL`: URL project dari **Supabase Dashboard → Project Settings → API** untuk cloud, atau URL Supabase self-hosted pada jaringan lokal.
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: publishable key dari halaman API Keys. Prefix `NEXT_PUBLIC_` berarti nilainya dapat tersedia di bundle browser; gunakan hanya publishable key di sini.
 - `SUPABASE_SERVICE_ROLE_KEY`: service role/secret key dari pengaturan API project. Server aplikasi memerlukannya untuk operasi database yang dilindungi RLS. **Jangan** beri prefix `NEXT_PUBLIC_`, jangan gunakan di kode client, dan jangan pernah publikasikan nilainya.
 - `INITIAL_ADMIN_USERNAME` dan `INITIAL_ADMIN_PASSWORD` bersifat opsional. Jika diisi saat tabel `users` masih kosong, aplikasi dapat menyiapkan akun `ADMIN_UTAMA` awal. Username harus 3–32 karakter dan kata sandi minimal 8 karakter. Jika tidak disetel, akun admin pertama dapat dibuat melalui halaman setup awal di `/login`.
@@ -107,6 +113,10 @@ npm run build
 npm run start
 ```
 
+Untuk serah terima tanpa VS Code pada LAN/Wi-Fi, jalankan
+`scripts\start-intranet.bat` setelah `npm run build`. Batch tersebut akan
+menjalankan server production pada `0.0.0.0:3000`.
+
 Script yang tersedia:
 
 | Perintah | Kegunaan |
@@ -115,6 +125,7 @@ Script yang tersedia:
 | `npm run build` | Membuat production build. |
 | `npm run start` | Menjalankan production build; jalankan `npm run build` terlebih dahulu. |
 | `npm run start:lan` | Menjalankan production server pada `0.0.0.0:3000` agar dapat diakses melalui LAN. |
+| `scripts\start-intranet.bat` | Menjalankan `npm run start:lan` dari root repo tanpa VS Code. |
 | `npm run lint` | Menjalankan ESLint. |
 | `npx tsc --noEmit` | Memeriksa tipe TypeScript tanpa menghasilkan file output. |
 | `npm run sync:excel` | Script sinkronisasi legacy: membaca `data/master_arsip.xls` dan membuat atau menimpa `data/arsip.json`. Script ini tidak menggantikan fitur impor Excel aplikasi. |

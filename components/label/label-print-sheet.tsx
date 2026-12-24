@@ -113,7 +113,11 @@ export function LabelPrintSheet({
         >
           {slots.map((record, index) => (
             <div
-              key={record ? `${record.id}-${record.noBendel}` : `empty-${index}`}
+              key={
+                record
+                  ? `slot-${index}-${record.id}-${record.noBendel}`
+                  : `empty-${index}`
+              }
               className={`label-print-slot box-border h-full w-full overflow-hidden ${
                 activeSlot === index ? "is-active-slot" : ""
               }`}
@@ -126,6 +130,7 @@ export function LabelPrintSheet({
                     mode="print"
                     qrMode={qrMode}
                     origin={origin}
+                    previewScale={labelWidth / 150}
                   />
                   <button
                     type="button"

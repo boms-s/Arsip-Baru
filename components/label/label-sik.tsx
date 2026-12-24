@@ -1,6 +1,12 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef } from "react";
+import {
+  memo,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+} from "react";
 import Image from "next/image";
 import { Camera } from "lucide-react";
 import { formatBendel, type ArchiveItem } from "@/components/arsip-types";
@@ -12,6 +18,50 @@ import {
   getLabelTheme,
   type QrContentMode,
 } from "@/lib/label-sik";
+import {
+  BUNDEL_PNS,
+  BUNDEL_PPPK,
+  type BundlePreset,
+} from "@/lib/label-presets";
+
+export interface LabelEmployee {
+  nama: string;
+  nip: string;
+  kategori: "PNS" | "PPPK";
+  pppk_type: "PENUH_WAKTU" | "PARUH_WAKTU" | null;
+  no_bendel: number | string;
+  foto_url?: string;
+}
+
+type BundlePrintStyle = CSSProperties & {
+  "--bundle-width": string;
+  "--bundle-height": string;
+  "--front-width": string;
+  "--front-height": string;
+  "--spine-width": string;
+  "--spine-height": string;
+  "--bundle-gap": string;
+  "--bundle-bleed": string;
+  "--bundle-line": string;
+  "--category-accent": string;
+  "--front-grow": number;
+  "--spine-grow": number;
+  "--fold-gutter": string;
+  "--spine-accent-width": string;
+};
+
+function getBundleCategory(employee: LabelEmployee) {
+  if (employee.kategori !== "PPPK") return "PNS" as const;
+  return employee.pppk_type === "PARUH_WAKTU"
+    ? ("PPPK_PARUH_WAKTU" as const)
+    : ("PPPK_PENUH_WAKTU" as const);
+}
+
+function formatBundleNumber(value: number | string): string {
+  const digits = String(value).replace(/\D/g, "");
+  const number = Number.parseInt(digits, 10);
+  return String(Number.isNaN(number) ? 0 : number).padStart(4, "0");
+}
 
 function PersonIcon() {
   return (
@@ -37,7 +87,7 @@ function FolderIcon() {
   );
 }
 
-function BinderIllustration({ full }: { full: boolean }) {
+function BinderIllustration() {
   const id = useId().replace(/:/g, "");
   return (
     <svg viewBox="0 0 180 150" aria-hidden="true" className="h-full w-full">
@@ -71,7 +121,7 @@ function BinderIllustration({ full }: { full: boolean }) {
       />
       <path
         d="M116 38L158 25V128L116 130Z"
-        fill={full ? "#70C9C4" : "#FFFFFF"}
+        fill="#FFFFFF"
         stroke="#0B2545"
         strokeWidth="3"
       />
@@ -82,8 +132,192 @@ function BinderIllustration({ full }: { full: boolean }) {
   );
 }
 
-export function LabelSIK({
+function LabelSIKPrint({
   record,
+  employee,
+  theme,
+  previewScale,
+  bundlePreset,
+  fullWidth,
+}: {
+  record: ArchiveItem;
+  employee?: LabelEmployee;
+  theme: ReturnType<typeof getLabelTheme>;
+  previewScale?: number;
+  bundlePreset?: BundlePreset;
+  fullWidth?: boolean;
+}) {
+  const nameRef = useRef<HTMLParagraphElement>(null);
+  const identityRef = useRef<HTMLParagraphElement>(null);
+  const bendelRef = useRef<HTMLElement>(null);
+  const source: LabelEmployee = employee ?? {
+    nama: record.nama,
+    nip: record.nip,
+    kategori: record.kategori === "PPPK" ? "PPPK" : "PNS",
+    pppk_type: record.pppkType,
+    no_bendel: record.noBendel,
+  };
+  const activePreset =
+    bundlePreset ??
+    (source.kategori === "PPPK" ? BUNDEL_PPPK : BUNDEL_PNS);
+  const isHorizontalSpine =
+    activePreset.spineWidthMm >= activePreset.spineHeightMm;
+  const categoryAccent =
+    source.kategori === "PPPK" ? "is-pppk" : "is-pns";
+  const bundleWidth =
+    activePreset.frontWidthMm +
+    activePreset.spineWidthMm +
+    activePreset.gapMm +
+    activePreset.bleedMm * 2;
+  const bundleHeight =
+    Math.max(
+      activePreset.frontHeightMm,
+      activePreset.spineHeightMm,
+    ) +
+    activePreset.bleedMm * 2;
+  const bundleStyle: BundlePrintStyle = {
+    "--bundle-width": `${bundleWidth}mm`,
+    "--bundle-height": `${bundleHeight}mm`,
+    "--front-width": `${activePreset.frontWidthMm}mm`,
+    "--front-height": `${activePreset.frontHeightMm}mm`,
+    "--spine-width": `${activePreset.spineWidthMm}mm`,
+    "--spine-height": `${activePreset.spineHeightMm}mm`,
+    "--bundle-gap": `${activePreset.gapMm}mm`,
+    "--bundle-bleed": `${activePreset.bleedMm}mm`,
+    "--bundle-line": activePreset.lineColor,
+    "--category-accent": activePreset.lineColor,
+    "--front-grow": activePreset.frontWidthMm,
+    "--spine-grow": activePreset.spineWidthMm,
+    "--fold-gutter": `${activePreset.foldGutterMm}mm`,
+    "--spine-accent-width": `${activePreset.spineAccentWidthMm}mm`,
+  };
+  useLayoutEffect(() => {
+    const fitText = (
+      element: HTMLElement | null,
+      startSize: number,
+      minimumSize: number,
+    ) => {
+      if (!element) return;
+      let fontSize = startSize;
+      element.style.fontSize = `${fontSize}mm`;
+      while (
+        fontSize > minimumSize &&
+        element.scrollWidth > element.clientWidth
+      ) {
+        fontSize -= 0.2;
+        element.style.fontSize = `${fontSize}mm`;
+      }
+    };
+
+    fitText(nameRef.current, source.nama.length > 24 ? 5.5 : 6.5, 3.8);
+    fitText(identityRef.current, 3.5, 2.4);
+    fitText(bendelRef.current, 26, 12);
+  }, [source.nama, source.nip, source.no_bendel]);
+
+  return (
+    <article
+      className={`label-sik-print ${bundlePreset ? "is-bundle" : ""} ${
+        fullWidth ? "is-full-width" : ""
+      }`}
+      aria-label={`Label SIK ${source.nama}`}
+      style={{
+        ...bundleStyle,
+        transform:
+          previewScale && previewScale !== 1
+            ? `scale(${previewScale})`
+            : undefined,
+        transformOrigin: "top left",
+      }}
+    >
+      <section className="label-sik-print-front">
+        <header className="label-sik-print-front-header">
+          <div className="label-sik-print-logo">
+            <Image
+              src="/logo kkp.png"
+              alt="Logo KKP"
+              width={48}
+              height={48}
+              unoptimized
+            />
+          </div>
+          <div className="label-sik-print-kkp">
+            <span>KEMENTERIAN KELAUTAN</span>
+            <span>DAN PERIKANAN</span>
+          </div>
+          <span className="label-sik-print-header-line" />
+          <div className="label-sik-print-djpt">
+            <span>SEKRETARIAT DITJEN</span>
+            <span>PERIKANAN TANGKAP</span>
+          </div>
+        </header>
+
+        <div className="label-sik-print-brand">
+          <strong>SIAP DJPT 2026</strong>
+          <span>Sistem Informasi Arsip Pegawai</span>
+        </div>
+
+        <div className="label-sik-print-strip">
+          <span />
+          <div className="label-sik-print-strip-pill">
+            <FolderIcon />
+            ARSIP KEPEGAWAIAN
+          </div>
+          <span />
+        </div>
+
+        <div className="label-sik-print-identity">
+          <div className="label-sik-print-identity-main">
+            <div>
+              <p ref={nameRef} className="label-sik-print-name">
+                {source.nama || "Nama belum tersedia"}
+              </p>
+              <p
+                ref={identityRef}
+                className="label-sik-print-identity-value"
+              >
+                {theme.nipLabel} : {source.nip || "-"}
+              </p>
+            </div>
+            <div className="label-sik-print-identity-art">
+              <BinderIllustration />
+            </div>
+          </div>
+          <div
+            className={`label-sik-print-badge ${
+              theme.category === "PNS" ? "is-pns" : "is-pppk"
+            }`}
+          >
+            <PersonIcon />
+            <span>{theme.badgeLabel}</span>
+          </div>
+        </div>
+      </section>
+
+      <aside
+        className={`label-sik-print-spine ${categoryAccent} ${
+          isHorizontalSpine ? "is-horizontal" : "is-vertical"
+        }`}
+      >
+        <div className="label-sik-print-spine-accent" aria-hidden="true" />
+        <div className="label-sik-print-spine-content">
+          <span className="label-sik-print-spine-title">NO. BENDEL</span>
+          <div className="label-sik-print-bendel-wrap">
+            <strong ref={bendelRef} className="label-sik-print-bendel">
+              {formatBundleNumber(source.no_bendel)}
+            </strong>
+          </div>
+          <div className="label-sik-print-spine-status">
+            {theme.badgeLabel}
+          </div>
+        </div>
+      </aside>
+    </article>
+  );
+}
+
+function LabelSIKComponent({
+  record,
+  employee,
   mode,
   qrMode = "bendel",
   origin = "",
@@ -91,8 +325,12 @@ export function LabelSIK({
   photoError = false,
   onPhotoError,
   onPhotoUpload,
+  previewScale,
+  bundlePreset,
+  fullWidth,
 }: {
   record: ArchiveItem;
+  employee?: LabelEmployee;
   mode: "profile" | "print";
   qrMode?: QrContentMode;
   origin?: string;
@@ -100,10 +338,15 @@ export function LabelSIK({
   photoError?: boolean;
   onPhotoError?: () => void;
   onPhotoUpload?: (file: File) => void;
+  previewScale?: number;
+  bundlePreset?: BundlePreset;
+  fullWidth?: boolean;
 }) {
   const nameRef = useRef<HTMLParagraphElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
-  const theme = getLabelTheme(getLabelCategory(record));
+  const theme = getLabelTheme(
+    employee ? getBundleCategory(employee) : getLabelCategory(record),
+  );
   const qrPath = buildLabelQrPath(
     buildLabelQrValue(qrMode, record, origin),
   );
@@ -126,9 +369,22 @@ export function LabelSIK({
     }
   }, [record.nama]);
 
+  if (mode === "print") {
+    return (
+      <LabelSIKPrint
+        record={record}
+        employee={employee}
+        theme={theme}
+        previewScale={previewScale}
+        bundlePreset={bundlePreset}
+        fullWidth={fullWidth}
+      />
+    );
+  }
+
   return (
     <article
-      className={`${mode === "print" ? "h-full w-full" : "aspect-[2/1] w-full"} [container-type:inline-size] flex flex-col overflow-hidden rounded-[2cqw] border border-sky-200 bg-gradient-to-b from-white via-white to-sky-50 font-[Poppins,Montserrat,sans-serif]`}
+      className="aspect-[2/1] w-full [container-type:inline-size] flex flex-col overflow-hidden rounded-[2cqw] border border-sky-200 bg-gradient-to-b from-white via-white to-sky-50 font-[Poppins,Montserrat,sans-serif]"
       aria-label={`Kartu identitas arsip ${record.nama}`}
       style={{
         WebkitPrintColorAdjust: "exact",
@@ -245,7 +501,7 @@ export function LabelSIK({
             </div>
           ) : (
             <div className="flex h-full max-h-[16cqw] w-full items-center justify-center rounded-[1.8cqw] border border-sky-200 bg-sky-100/70">
-              <BinderIllustration full={isFull} />
+              <BinderIllustration />
             </div>
           )}
         </div>
@@ -322,3 +578,5 @@ export function LabelSIK({
     </article>
   );
 }
+
+export const LabelSIK = memo(LabelSIKComponent);
