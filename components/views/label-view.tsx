@@ -1,4 +1,4 @@
-GJ"use client";
+"use client";
 
 import { useMemo, useState } from "react";
 import { Printer, Scissors, X } from "lucide-react";
